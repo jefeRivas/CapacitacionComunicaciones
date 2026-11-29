@@ -7,7 +7,8 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 | Carpeta / archivo | Qué contiene |
 |---|---|
 | `index.html` | La estructura de las pantallas (secciones, ventanas y formularios). |
-| `src/main.js` | La lógica que aún no pasa a Vue: aportes, notificaciones, pestañas e inicio de sesión; la carga de datos de Firebase y el guardado de Configurar. |
+| `src/main.js` | La lógica que aún no pasa a Vue: notificaciones, pestañas e inicio de sesión; la carga de datos de Firebase y el guardado de Configurar. |
+| `src/aportes/` | Módulo de **Aportes** hecho con Vue (`Aportes.vue`, con sus ventanas de hermano y certificado), el cálculo de abonos (`calculo.js`), las imágenes (`imagenes.js`) y los datos en Firebase (`datos.js`). |
 | `src/secciones/` | Pestañas **Checklist**, **Problemas** y **Evaluación** hechas con Vue. |
 | `src/configurar/` | Ventana **Configurar** hecha con Vue: `Configurar.vue` (programación, equipo, problemas, eventos y código del inventario) y `avisos.js` (felicitación y aviso de eventos). |
 | `src/programacion/` | Ventana de la **programación semanal** hecha con Vue (`Semana.vue`), su imagen para compartir (`imagen.js`) y los cálculos: cumpleaños, eventos, días de servicio y asignación automática. |
@@ -16,7 +17,7 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 | `src/firebase.js` | Conexión con Firebase (una sola para toda la app). |
 | `src/util/`, `src/ui/` | Utilidades compartidas (textos, fechas, comparación de datos, dibujo de imágenes, ventana de aviso). |
 | `src/config.js` | Conexión con Firebase (datos públicos del proyecto). |
-| `src/datos/` | Contenido editable: preguntas de la evaluación, puntos del checklist, problemas y datos iniciales. |
+| `src/datos/` | Contenido editable: preguntas de la evaluación, puntos del checklist, problemas, datos iniciales y aportes iniciales. |
 | `src/styles/` | Estilos: Tailwind (se compila), letra Nunito, íconos Font Awesome y estilos propios. |
 | `public/` | Archivos que se publican tal cual: service worker (`sw.js`), `manifest.webmanifest` e íconos. |
 | `api/` | Funciones del servidor en Vercel (notificaciones, recordatorios, inventario, versión). |
