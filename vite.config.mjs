@@ -5,7 +5,12 @@ import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [
+    vue({ exclude: /src[\\/]contenido[\\/]/ }),
+    // Módulos de contenido (texto largo): se conservan los espacios entre palabras y etiquetas tal como en el HTML original
+    vue({ include: /src[\\/]contenido[\\/].*\.vue$/, template: { compilerOptions: { whitespace: 'preserve' } } }),
+    tailwindcss()
+  ],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

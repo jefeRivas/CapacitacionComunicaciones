@@ -6,15 +6,17 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 
 | Carpeta / archivo | Qué contiene |
 |---|---|
-| `index.html` | La estructura de las pantallas (secciones, ventanas y formularios). |
-| `src/main.js` | Lo que queda sin pasar a Vue: carga de datos de Firebase, inicio de sesión, pestañas y gestos, y el guardado de Configurar. |
+| `index.html` | El armazón de la app: encabezado, menús, inicio de sesión, ventana de aviso y los espacios donde se montan las secciones. |
+| `src/main.js` | Punto de entrada: carga los estilos, monta las secciones y arranca la app. |
+| `src/app/` | `datos.js` (datos en vivo de Firebase, o del dispositivo sin conexión), `sesion.js` (inicio de sesión de administrador) y `pestanas.js` (pestañas, menús y deslizar el dedo). |
+| `src/contenido/` | Módulos de capacitación (**Inicio, Cámaras, Textos, Transmisión, Sonido, Esquema**): texto fijo que se edita directamente en cada archivo `.vue`. |
 | `src/notificaciones/` | Notificaciones push (`push.js`: activar, renovar, avisos y recordatorios) y el botón de la campana (`Campana.vue`). |
 | `src/aportes/` | Módulo de **Aportes** hecho con Vue (`Aportes.vue`, con sus ventanas de hermano y certificado), el cálculo de abonos (`calculo.js`), las imágenes (`imagenes.js`) y los datos en Firebase (`datos.js`). |
 | `src/secciones/` | Pestañas **Checklist**, **Problemas** y **Evaluación** hechas con Vue. |
-| `src/configurar/` | Ventana **Configurar** hecha con Vue: `Configurar.vue` (programación, equipo, problemas, eventos y código del inventario) y `avisos.js` (felicitación y aviso de eventos). |
+| `src/configurar/` | Ventana **Configurar** hecha con Vue: `Configurar.vue` (programación, equipo, problemas, eventos y código del inventario) `avisos.js` (felicitación y aviso de eventos) y `guardar.js` (guardado seguro en la nube). |
 | `src/programacion/` | Ventana de la **programación semanal** hecha con Vue (`Semana.vue`), su imagen para compartir (`imagen.js`) y los cálculos: cumpleaños, eventos, días de servicio y asignación automática. |
 | `src/inventario/` | Sección **Inventario** hecha con Vue: `Inventario.vue` (pantalla, filtros, vistas y ventanas), `TarjetaEquipo.vue`, `api.js` y `datos.js`. |
-| `src/estado.js` | Estado compartido en vivo entre `main.js` y los componentes de Vue (sesión, programación, equipo, problemas, inventario, notificaciones). |
+| `src/estado.js` | Estado compartido en vivo entre la lógica y los componentes de Vue (sesión, programación, equipo, problemas, inventario, notificaciones). |
 | `src/firebase.js` | Conexión con Firebase (una sola para toda la app). |
 | `src/util/`, `src/ui/` | Utilidades compartidas (textos, fechas, comparación de datos, dibujo de imágenes, versión de la app, ventana de aviso). |
 | `src/config.js` | Conexión con Firebase (datos públicos del proyecto). |
