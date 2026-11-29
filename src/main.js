@@ -1,18 +1,22 @@
 // Lógica principal de la app (antes estaba dentro de index.html).
 // Firebase se sigue cargando desde su sitio oficial (gstatic), en una versión fija.
 import './styles/main.css';
-import { MIS_CREDENCIALES_FIREBASE, appId } from './config.js';
+import { appId } from './config.js';
 import { DEFAULT_PROBLEMAS } from './datos/problemas.js';
 import { EQUIPO_INICIAL, SEMANA_INICIAL } from './datos/iniciales.js';
 import { CHECK_DATA, COLS } from './datos/checklist.js';
 import { quizData } from './datos/evaluacion.js';
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, collection, onSnapshot, writeBatch, runTransaction, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { doc, collection, onSnapshot, writeBatch, runTransaction, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { app, db, auth } from './firebase.js';
+import { estado, puente } from './estado.js';
+import { showAlert } from './ui/alerta.js';
+import { esc, sinTildes, joinEs } from './util/texto.js';
+import { apiInventario } from './inventario/api.js';
+import { normalizarInventario } from './inventario/datos.js';
+import { montarInventario } from './inventario/index.js';
 
-// ================= FIREBASE =================
-
-let app, db, auth, currentUser;
+let currentUser;
 
 // ================= PROTECCIÓN DE LA BASE DE DATOS =================
 // Los valores que trae este archivo (programación, equipo, problemas, aportes iniciales) son solo de respaldo para mostrar algo
@@ -35,13 +39,6 @@ function dbMostrarEstado(msg) {
 const stable = (v) => JSON.stringify(v, (k, val) => (val && typeof val === 'object' && !Array.isArray(val)) ? Object.keys(val).sort().reduce((o, key) => (o[key] = val[key], o), {}) : val);
 const normProblemas = (arr) => (arr || []).map(p => ({ id: p.id, problema: String(p.problema || '').trim(), causas: String(p.causas || '').trim(), revisar: String(p.revisar || '').trim() })).filter(p => p.problema || p.causas || p.revisar);
 
-if (Object.keys(MIS_CREDENCIALES_FIREBASE).length > 0) {
-    try {
-        app = initializeApp(MIS_CREDENCIALES_FIREBASE);
-        db = getFirestore(app);
-        auth = getAuth(app);
-    } catch (e) { console.warn("Error Firebase", e); }
-}
 
 // ================= CONFIGURACIÓN SEMANAL =================
 // El acceso de administrador ahora se valida con Firebase Authentication (correo y contraseña)
@@ -70,7 +67,7 @@ async function initApp() {
     }
     try {
         // La lectura es pública (según las reglas); solo se inicia sesión para administrar.
-        onAuthStateChanged(auth, (user) => { currentUser = user; updateLogoutBtn(); renderInventario(); refrescarAvisosInv(); });
+        onAuthStateChanged(auth, (user) => { currentUser = user; estado.usuario = user; updateLogoutBtn(); });
         setTimeout(() => { if (!dbListo()) { dbSlow = true; dbMostrarEstado('Los datos guardados están tardando en cargar. ' + dbDiagnostico(dbErrorCode)); } }, 8000);
 
         const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'semana');
@@ -100,8 +97,8 @@ async function initApp() {
         }, (error) => { console.error("Error escuchando equipo:", error); dbErrorCode = error && error.code; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode)); loadLocalData(); renderProblemas(); });
         // Inventario: lectura en vivo (todos pueden verlo)
         onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'inventario'), (snap) => {
-            inventario = normalizarInventario(snap.exists() ? snap.data() : null); invEstadoCarga = 'ok'; renderInventario();
-        }, (error) => { console.error('Error escuchando inventario:', error); invEstadoCarga = 'error'; renderInventario(); });
+            estado.inventario = normalizarInventario(snap.exists() ? snap.data() : null); estado.invCarga = 'ok';
+        }, (error) => { console.error('Error escuchando inventario:', error); estado.invCarga = 'error'; });
     } catch (e) {
         console.error("Error Firebase:", e);
         loadLocalData();
@@ -157,7 +154,7 @@ window.verifyPassword = async () => {
         errBox.classList.add('hidden');
         document.getElementById('admin-pass-input').value = '';
         window.closePasswordPrompt();
-        if (pendingAfterLogin === 'aportes') window.openAportes(); else if (pendingAfterLogin === 'inventario') { renderInventario(); refrescarAvisosInv(); } else window.openAdminModal();
+        if (pendingAfterLogin === 'aportes') window.openAportes(); else if (pendingAfterLogin === 'inventario') { /* el inventario se actualiza solo con la sesión */ } else window.openAdminModal();
     } catch (e) {
         const msgs = {
             'auth/invalid-credential': 'Correo o contraseña incorrectos.',
@@ -607,7 +604,6 @@ function apSimular(h, monto, tarifa) {
     return { meses, saldo: credito, aplic, cubiertos, antes, despues: apUltimo(tmp, tarifa), saldoAntes: h.saldo || 0 };
 }
 const fmtMoney = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
-const joinEs = (arr) => arr.length <= 1 ? (arr[0] || '') : arr.slice(0, -1).join(', ') + ' y ' + arr[arr.length - 1];
 
 // ---- Datos en Firestore: colección "aportes" (documento "config" + un documento por año) ----
 const AP_YEAR_INICIAL = 2026;
@@ -1233,7 +1229,6 @@ let draftSel = [];      // draftSel[rol][día] = '' | idMiembro | 'legacy:Nombre
 let draftProblemas = []; // copia editable de la lista de problemas
 let draftEventos = [];   // copia editable de la lista de eventos
 
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const roleNames = () => semanaInfo.roles.map(r => r.rol);
 
 function populateAdminForm() {
@@ -1268,7 +1263,6 @@ function populateAdminForm() {
 // ---- Días de servicio y disponibilidad de cada miembro ----
 const DIAS_SERVICIO = [{ k: 'martes', l: 'Martes' }, { k: 'jueves', l: 'Jueves' }, { k: 'domingo', l: 'Domingo' }];
 const OTROS_DIAS = ['lunes', 'miercoles', 'viernes', 'sabado'];
-const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 // Día de servicio de una columna de la programación según su nombre ("Martes 11", "Jueves"...).
 // Si la columna está vacía se usa el orden Martes, Jueves, Domingo; si es otro día de la semana, no se filtra.
 function diaDeColumna(dIdx) {
@@ -1789,14 +1783,6 @@ async function saveConfig() {
     renderProblemas();
 }
 
-function showAlert(title, msg, isError = false) {
-    document.getElementById('alert-title').innerText = title;
-    document.getElementById('alert-msg').innerText = msg;
-    const ic = document.getElementById('alert-icon');
-    ic.className = 'w-16 h-16 rounded-full flex items-center justify-center text-3xl mx-auto mb-4 ' + (isError ? 'bg-amber-100 text-amber-500' : 'bg-emerald-100 text-emerald-500');
-    ic.innerHTML = isError ? '<i class="fa-solid fa-triangle-exclamation"></i>' : '<i class="fa-solid fa-check"></i>';
-    document.getElementById('alert-modal').classList.add('open');
-}
 
 // ================= TABS Y SWIPE =================
 const tabsOrder = ['inicio', 'camaras', 'textos', 'transmision', 'sonido', 'esquema', 'checklist', 'problemas', 'inventario', 'evaluacion'];
@@ -2060,351 +2046,14 @@ function handleResetQuiz() { document.getElementById('quiz-results').classList.a
 
 showLastQuiz();
 
-// ================= INVENTARIO DE EQUIPOS =================
-// Todos ven el inventario en vivo (config/inventario). Los cambios pasan por /api/inventario:
-// el administrador con su sesión y los miembros (solo para reportar) con el código del grupo.
-const INV_CATEGORIAS = [
-    { n: 'Cámaras', p: 'CAM', i: 'fa-video' }, { n: 'Audio / Micrófonos', p: 'MIC', i: 'fa-microphone' },
-    { n: 'Cómputo', p: 'PC', i: 'fa-desktop' }, { n: 'Energía / Plantas', p: 'ENE', i: 'fa-plug' },
-    { n: 'Cables', p: 'CAB', i: 'fa-ethernet' }, { n: 'Iluminación', p: 'LUZ', i: 'fa-lightbulb' },
-    { n: 'Accesorios', p: 'ACC', i: 'fa-toolbox' }, { n: 'Otros', p: 'OTR', i: 'fa-box' }
-];
-const INV_ESTADOS = {
-    bueno: { l: 'Bueno', i: 'fa-circle-check', badge: 'bg-emerald-100 text-emerald-700', chip: 'bg-emerald-50 text-emerald-800', borde: 'border-emerald-200' },
-    novedad: { l: 'Con novedad', i: 'fa-triangle-exclamation', badge: 'bg-amber-100 text-amber-700', chip: 'bg-amber-50 text-amber-800', borde: 'border-amber-300' },
-    malo: { l: 'Malo', i: 'fa-circle-xmark', badge: 'bg-red-100 text-red-700', chip: 'bg-red-50 text-red-800', borde: 'border-red-300' }
-};
-let inventario = { equipos: [], reportes: [] }, invEstadoCarga = 'cargando', invFiltroEstado = '';
-let invEditando = null, invReportando = null, invResolviendo = null, invCodigoAuto = '';
-let invVista = (() => { try { return localStorage.getItem('inv_vista') === 'lista' ? 'lista' : 'tarjetas'; } catch (e) { return 'tarjetas'; } })();
-const invAbiertos = new Set();   // filas desplegadas en la vista lista
-function normalizarInventario(d) {
-    return { equipos: Array.isArray(d && d.equipos) ? d.equipos : [], reportes: Array.isArray(d && d.reportes) ? d.reportes : [] };
-}
+// ================= INVENTARIO: código del grupo (Configurar → Equipo) =================
+// La sección Inventario es un componente de Vue (src/inventario/). Aquí solo queda el código del grupo de Configurar.
 const esAdminInv = () => !!(currentUser || (auth && auth.currentUser));
-const catDe = (n) => INV_CATEGORIAS.find(c => c.n === n) || INV_CATEGORIAS[INV_CATEGORIAS.length - 1];
-const fechaCorta = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
-const fechaHora = (ms) => new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms)).replace(/\s+/g, ' ');
-window.cerrarModalInv = (id) => { document.getElementById(id).classList.remove('open'); document.body.classList.remove('overflow-hidden'); };
-const abrirModalInv = (id) => { document.getElementById(id).classList.add('open'); document.body.classList.add('overflow-hidden'); };
-
-async function apiInventario(accion, datos = {}, conSesion = false) {
-    const headers = { 'Content-Type': 'application/json' };
-    if (conSesion) {
-        const u = auth && auth.currentUser;
-        if (!u) throw new Error('Inicia sesión como administrador.');
-        headers.Authorization = 'Bearer ' + await u.getIdToken();
-    }
-    let r;
-    try { r = await fetch('/api/inventario', { method: 'POST', headers, body: JSON.stringify({ accion, ...datos }) }); }
-    catch (e) { throw new Error('Sin conexión con el servidor. Revisa tu internet e inténtalo de nuevo.'); }
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
-    return j;
-}
 async function conBoton(btn, fn) {
     const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Un momento…';
     try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = orig; }
 }
 
-window.loginInventario = () => {
-    if (!auth || !db) { showAlert('No disponible', 'La administración del inventario necesita la conexión con Firebase.', true); return; }
-    if (esAdminInv()) { renderInventario(); return; }
-    pendingAfterLogin = 'inventario';
-    document.getElementById('admin-pass-input').value = '';
-    document.getElementById('admin-pass-error').classList.add('hidden');
-    document.getElementById('password-modal').classList.add('open');
-    document.getElementById('admin-email-input').focus();
-};
-
-function equiposFiltrados() {
-    const q = sinTildes(document.getElementById('inv-buscar').value.trim());
-    const fe = invFiltroEstado || document.getElementById('inv-f-estado').value;
-    const fc = document.getElementById('inv-f-categoria').value, fu = document.getElementById('inv-f-uso').value;
-    return inventario.equipos.filter(e => {
-        if (fe && e.estado !== fe) return false;
-        if (fc && (e.categoria || 'Otros') !== fc) return false;
-        if (fu && !!e.enUso !== (fu === 'si')) return false;
-        if (q && !sinTildes([e.codigo, e.nombre, e.marca, e.referencia, e.serie, e.ubicacion, e.categoria, e.observaciones].join(' ')).includes(q)) return false;
-        return true;
-    }).sort((a, b) => {
-        const orden = { malo: 0, novedad: 1, bueno: 2 };
-        return (orden[a.estado] - orden[b.estado]) || String(a.codigo || a.nombre).localeCompare(String(b.codigo || b.nombre), 'es', { numeric: true });
-    });
-}
-
-function renderInventario() {
-    const lista = document.getElementById('inv-lista'); if (!lista) return;
-    const admin = esAdminInv();
-    document.getElementById('inv-admin-bar').classList.toggle('hidden', !admin);
-    document.getElementById('inv-login-btn').classList.toggle('hidden', admin);
-
-    // Resumen (los recuadros también sirven de filtro)
-    const eqs = inventario.equipos;
-    const cuenta = (f) => eqs.filter(f).length;
-    const chips = [
-        { k: '', l: 'Equipos', n: eqs.length, c: 'bg-white text-slate-800 border-slate-200', i: 'fa-boxes-stacked' },
-        { k: 'bueno', l: 'Bueno', n: cuenta(e => e.estado === 'bueno'), c: INV_ESTADOS.bueno.chip, i: INV_ESTADOS.bueno.i },
-        { k: 'novedad', l: 'Con novedad', n: cuenta(e => e.estado === 'novedad'), c: INV_ESTADOS.novedad.chip, i: INV_ESTADOS.novedad.i },
-        { k: 'malo', l: 'Malo', n: cuenta(e => e.estado === 'malo'), c: INV_ESTADOS.malo.chip, i: INV_ESTADOS.malo.i },
-        { k: 'uso', l: 'En uso', n: cuenta(e => e.enUso), c: 'bg-sky-50 text-sky-800', i: 'fa-plug-circle-check' }
-    ];
-    const fuso = document.getElementById('inv-f-uso').value;
-    document.getElementById('inv-resumen').innerHTML = chips.map((c, idx) => `<button type="button" data-chip="${c.k}" class="inv-chip ${c.c} ${idx === 0 ? 'col-span-2 sm:col-span-1' : ''} ${(c.k === 'uso' ? fuso === 'si' : (c.k && invFiltroEstado === c.k)) ? 'sel' : ''}">
-        <div class="text-xs font-bold opacity-80"><i class="fa-solid ${c.i} mr-1"></i>${c.l}</div><div class="text-2xl font-extrabold leading-tight">${c.n}</div></button>`).join('');
-    document.querySelectorAll('#inv-resumen [data-chip]').forEach(b => b.addEventListener('click', () => {
-        const k = b.dataset.chip;
-        if (k === 'uso') { const f = document.getElementById('inv-f-uso'); f.value = f.value === 'si' ? '' : 'si'; }
-        else if (!k) { invFiltroEstado = ''; ['inv-f-estado', 'inv-f-categoria', 'inv-f-uso'].forEach(id => document.getElementById(id).value = ''); document.getElementById('inv-buscar').value = ''; }
-        else { invFiltroEstado = invFiltroEstado === k ? '' : k; document.getElementById('inv-f-estado').value = invFiltroEstado; }
-        renderInventario();
-    }));
-
-    // Categorías presentes para el filtro
-    const selCat = document.getElementById('inv-f-categoria'), catActual = selCat.value;
-    const cats = [...new Set(eqs.map(e => e.categoria || 'Otros'))].sort((a, b) => INV_CATEGORIAS.findIndex(c => c.n === a) - INV_CATEGORIAS.findIndex(c => c.n === b));
-    selCat.innerHTML = '<option value="">Categoría</option>' + cats.map(c => `<option ${c === catActual ? 'selected' : ''}>${esc(c)}</option>`).join('');
-
-    const vacio = document.getElementById('inv-vacio');
-    document.getElementById('inv-conteo').textContent = '';
-    if (invEstadoCarga !== 'ok') {
-        lista.innerHTML = ''; lista.className = 'hidden'; vacio.classList.remove('hidden');
-        vacio.innerHTML = invEstadoCarga === 'error' ? '<i class="fa-solid fa-triangle-exclamation mr-1 text-amber-500"></i> No se pudo cargar el inventario. Revisa tu conexión.' : (db ? '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Cargando inventario…' : 'El inventario necesita la conexión con Firebase.');
-        return;
-    }
-    const filtrados = equiposFiltrados();
-    if (!filtrados.length) {
-        lista.innerHTML = ''; lista.className = 'hidden'; vacio.classList.remove('hidden');
-        vacio.innerHTML = eqs.length ? '<i class="fa-regular fa-face-meh mr-1"></i> Ningún equipo coincide con la búsqueda o los filtros.'
-            : (admin ? '<i class="fa-solid fa-box-open mr-1"></i> Aún no hay equipos. Toca <strong>Agregar equipo</strong> para empezar.' : '<i class="fa-solid fa-box-open mr-1"></i> Aún no hay equipos registrados.');
-        return;
-    }
-    vacio.classList.add('hidden');
-    document.getElementById('inv-conteo').textContent = filtrados.length === eqs.length ? `${eqs.length} equipo${eqs.length === 1 ? '' : 's'}` : `${filtrados.length} de ${eqs.length} equipos`;
-    if (invVista === 'lista') {
-        lista.className = 'bg-white border border-orange-100 rounded-2xl shadow-sm overflow-hidden divide-y divide-orange-100';
-        lista.innerHTML = `<div class="inv-lista-enc hidden md:grid gap-[.6rem] px-[.9rem] py-2 bg-orange-50 text-[11px] font-extrabold uppercase text-orange-800">
-                <span>Código</span><span>Equipo</span><span>Marca · Referencia</span><span>Ubicación</span><span>Cant.</span><span>Estado</span><span>Uso</span><span></span></div>`
-            + filtrados.map(e => filaEquipo(e, admin)).join('');
-        lista.querySelectorAll('[data-fila]').forEach(b => b.addEventListener('click', () => {
-            const id = b.dataset.fila;
-            invAbiertos.has(id) ? invAbiertos.delete(id) : invAbiertos.add(id);
-            renderInventario();
-        }));
-    } else {
-        lista.className = 'grid gap-3 md:grid-cols-2';
-        lista.innerHTML = filtrados.map(e => tarjetaEquipo(e, admin)).join('');
-    }
-    lista.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => accionInv(b.dataset.acc, b.dataset.id, b)));
-}
-
-// Vista en lista: una fila compacta por equipo; al tocarla se despliega la tarjeta completa con todas sus acciones.
-function filaEquipo(e, admin) {
-    const est = INV_ESTADOS[e.estado] || INV_ESTADOS.bueno, cat = catDe(e.categoria);
-    const abiertos = inventario.reportes.filter(r => r.equipoId === e.id && r.estado !== 'resuelto').length;
-    const abierto = invAbiertos.has(e.id);
-    const mr = [e.marca, e.referencia].filter(Boolean).map(esc).join(' · ');
-    return `<div class="${abierto ? 'bg-orange-50/60' : ''}">
-        <button type="button" data-fila="${esc(e.id)}" class="inv-fila-cab" aria-expanded="${abierto}">
-            <span class="text-[11px] font-extrabold ${e.codigo ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-400'} rounded px-1.5 py-0.5 justify-self-start">${e.codigo ? esc(e.codigo) : '—'}</span>
-            <span class="min-w-0">
-                <span class="block font-bold text-slate-800 truncate"><i class="fa-solid ${cat.i} text-orange-400 mr-1.5 md:hidden"></i>${esc(e.nombre)}${e.cantidad > 1 ? ` <span class="text-xs text-slate-500 md:hidden">× ${e.cantidad}</span>` : ''}</span>
-                <span class="block text-xs text-slate-500 truncate">${esc(e.categoria || 'Otros')}${abiertos ? ` · <span class="text-amber-700 font-bold"><i class="fa-solid fa-triangle-exclamation"></i> ${abiertos} novedad${abiertos === 1 ? '' : 'es'}</span>` : ''}</span>
-            </span>
-            <span class="md-col text-sm text-slate-600 truncate">${mr || '<span class="text-slate-300">—</span>'}</span>
-            <span class="md-col text-sm text-slate-600 truncate">${esc(e.ubicacion) || '<span class="text-slate-300">—</span>'}</span>
-            <span class="md-col text-sm text-slate-600">${e.cantidad || 1}</span>
-            <span class="text-[11px] font-extrabold rounded-full px-2 py-1 whitespace-nowrap ${est.badge}"><i class="fa-solid ${est.i} md:mr-1"></i><span class="hidden md:inline">${est.l}</span></span>
-            <span class="hidden md:inline text-xs font-bold ${e.enUso ? 'text-sky-700' : 'text-slate-400'}"><i class="fa-solid ${e.enUso ? 'fa-toggle-on' : 'fa-toggle-off'} mr-1"></i>${e.enUso ? 'En uso' : 'Sin usar'}</span>
-            <i class="fa-solid fa-chevron-down text-slate-400 transition-transform ${abierto ? 'rotate-180' : ''}"></i>
-        </button>
-        ${abierto ? `<div class="px-3 pb-3">${tarjetaEquipo(e, admin)}</div>` : ''}
-    </div>`;
-}
-
-function tarjetaEquipo(e, admin) {
-    const est = INV_ESTADOS[e.estado] || INV_ESTADOS.bueno, cat = catDe(e.categoria);
-    const reps = inventario.reportes.filter(r => r.equipoId === e.id);
-    const abiertos = reps.filter(r => r.estado !== 'resuelto').sort((a, b) => b.fecha - a.fecha);
-    const resueltos = reps.filter(r => r.estado === 'resuelto').sort((a, b) => (b.resuelto || 0) - (a.resuelto || 0));
-    const detalle = [e.marca, e.referencia].filter(Boolean).map(esc).join(' · ');
-    const dato = (ic, t) => t ? `<span class="inline-flex items-center gap-1"><i class="fa-solid ${ic} text-slate-400"></i>${t}</span>` : '';
-    return `<article class="bg-white border ${est.borde} rounded-2xl p-4 shadow-sm flex flex-col gap-3">
-        <div class="flex items-start gap-3">
-            <div class="w-11 h-11 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-lg shrink-0"><i class="fa-solid ${cat.i}"></i></div>
-            <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-x-2 text-xs font-bold text-slate-500">${e.codigo ? `<span class="bg-slate-800 text-white rounded px-1.5 py-0.5">${esc(e.codigo)}</span>` : ''}<span>${esc(e.categoria || 'Otros')}</span></div>
-                <h3 class="font-extrabold text-slate-800 text-lg leading-tight mt-0.5">${esc(e.nombre)}${e.cantidad > 1 ? ` <span class="text-sm font-bold text-slate-500">× ${e.cantidad}</span>` : ''}</h3>
-                ${detalle ? `<p class="text-sm text-slate-600">${detalle}</p>` : ''}
-            </div>
-            <span class="shrink-0 text-xs font-extrabold rounded-full px-2.5 py-1 ${est.badge}"><i class="fa-solid ${est.i} mr-1"></i>${est.l}</span>
-        </div>
-        <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-slate-600">
-            ${dato('fa-location-dot', esc(e.ubicacion))}${dato('fa-calendar-plus', e.fechaIngreso ? 'Ingreso ' + fechaCorta(e.fechaIngreso) : '')}${dato('fa-barcode', e.serie ? 'Serie ' + esc(e.serie) : '')}
-            ${admin ? `<button type="button" data-acc="uso" data-id="${esc(e.id)}" class="inline-flex items-center gap-2 font-bold ${e.enUso ? 'text-sky-700' : 'text-slate-500'}" title="Cambiar «En uso»"><span class="inv-switch ${e.enUso ? 'on' : ''}"></span>${e.enUso ? 'En uso' : 'Sin usar'}</button>`
-                : `<span class="inline-flex items-center gap-1 font-bold ${e.enUso ? 'text-sky-700' : 'text-slate-400'}"><i class="fa-solid ${e.enUso ? 'fa-toggle-on' : 'fa-toggle-off'}"></i>${e.enUso ? 'En uso' : 'Sin usar'}</span>`}
-        </div>
-        ${e.observaciones ? `<p class="text-sm text-slate-600 bg-slate-50 rounded-lg px-3 py-2 whitespace-pre-line">${esc(e.observaciones)}</p>` : ''}
-        ${abiertos.length ? `<div class="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
-            <p class="text-xs font-extrabold uppercase text-amber-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Novedades abiertas (${abiertos.length})</p>
-            ${abiertos.map(r => `<div class="text-sm text-slate-700 border-t border-amber-200/70 pt-2 first-of-type:border-0 first-of-type:pt-0">
-                <p class="font-semibold">${esc(r.texto)}</p>
-                <p class="text-xs text-slate-500">${esc(r.autor)} · ${fechaHora(r.fecha)}</p>
-                ${admin ? `<div class="flex gap-2 mt-1.5"><button type="button" data-acc="resolver" data-id="${esc(r.id)}" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"><i class="fa-solid fa-check mr-1"></i>Resuelta</button><button type="button" data-acc="borrarRep" data-id="${esc(r.id)}" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-600 hover:bg-slate-100"><i class="fa-solid fa-trash mr-1"></i>Borrar</button></div>` : ''}
-            </div>`).join('')}
-        </div>` : ''}
-        ${resueltos.length ? `<details class="text-sm"><summary class="cursor-pointer text-xs font-bold text-slate-500 hover:text-slate-700"><i class="fa-solid fa-clock-rotate-left mr-1"></i>Historial de novedades (${resueltos.length})</summary>
-            <ul class="mt-2 space-y-2">${resueltos.map(r => `<li class="border-l-2 border-emerald-300 pl-3">
-                <p class="text-slate-700">${esc(r.texto)} <span class="text-xs text-slate-400">— ${esc(r.autor)}, ${fechaHora(r.fecha)}</span></p>
-                <p class="text-xs text-emerald-700 font-semibold"><i class="fa-solid fa-check mr-1"></i>Resuelta ${fechaHora(r.resuelto)}${r.nota ? ': ' + esc(r.nota) : ''}</p></li>`).join('')}</ul></details>` : ''}
-        <div class="flex flex-wrap gap-2 mt-auto pt-1">
-            <button type="button" data-acc="reportar" data-id="${esc(e.id)}" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border-2 border-amber-300 text-amber-700 hover:bg-amber-50 font-bold text-sm"><i class="fa-solid fa-triangle-exclamation"></i> Reportar novedad</button>
-            ${admin ? `<button type="button" data-acc="editar" data-id="${esc(e.id)}" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm"><i class="fa-solid fa-pen"></i> Editar</button>
-            <button type="button" data-acc="eliminar" data-id="${esc(e.id)}" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-red-500 hover:bg-red-50 font-bold text-sm ml-auto" title="Eliminar equipo"><i class="fa-solid fa-trash"></i></button>` : ''}
-        </div>
-    </article>`;
-}
-
-['inv-buscar', 'inv-f-categoria', 'inv-f-uso'].forEach(id => document.getElementById(id).addEventListener('input', () => renderInventario()));
-document.getElementById('inv-f-estado').addEventListener('input', (ev) => { invFiltroEstado = ev.target.value; renderInventario(); });
-function pintarVistaInv() {
-    document.querySelectorAll('.inv-vista-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vista === invVista)));
-}
-document.querySelectorAll('.inv-vista-btn').forEach(b => b.addEventListener('click', () => {
-    invVista = b.dataset.vista;
-    try { localStorage.setItem('inv_vista', invVista); } catch (e) {}
-    pintarVistaInv(); renderInventario();
-}));
-pintarVistaInv();
-renderInventario();
-
-async function accionInv(acc, id, btn) {
-    const eq = inventario.equipos.find(e => e.id === id);
-    try {
-        if (acc === 'reportar') return abrirReporteInv(eq);
-        if (acc === 'editar') return window.abrirEquipoInv(eq);
-        if (acc === 'eliminar') {
-            if (!confirm(`¿Eliminar «${eq.nombre}» del inventario? También se borrarán sus novedades.`)) return;
-            await conBoton(btn, () => apiInventario('eliminarEquipo', { id }, true));
-            return;
-        }
-        if (acc === 'uso') { await conBoton(btn, () => apiInventario('guardarEquipo', { equipo: { ...eq, enUso: !eq.enUso } }, true)); return; }
-        if (acc === 'resolver') return abrirResolverInv(inventario.reportes.find(r => r.id === id));
-        if (acc === 'borrarRep') {
-            if (!confirm('¿Borrar este reporte? Úsalo solo si el reporte es un error.')) return;
-            await conBoton(btn, () => apiInventario('eliminarReporte', { reporteId: id }, true));
-        }
-    } catch (e) { showAlert('No se pudo completar', e.message, true); }
-}
-
-// --- Agregar / editar equipo ---
-function siguienteCodigo(categoria) {
-    const pre = catDe(categoria).p;
-    const nums = inventario.equipos.map(e => String(e.codigo || '').toUpperCase().match(new RegExp('^' + pre + '-(\\d+)$'))).filter(Boolean).map(m => +m[1]);
-    return `${pre}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(2, '0')}`;
-}
-window.abrirEquipoInv = (eq) => {
-    invEditando = eq || null;
-    const e = eq || { categoria: 'Cámaras', cantidad: 1, estado: 'bueno', enUso: true, fechaIngreso: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }) };
-    document.getElementById('inv-equipo-titulo').innerHTML = `<i class="fa-solid fa-box text-orange-400 mr-2"></i>${eq ? 'Editar equipo' : 'Agregar equipo'}`;
-    const sel = document.getElementById('inv-categoria');
-    const cats = INV_CATEGORIAS.map(c => c.n); if (e.categoria && !cats.includes(e.categoria)) cats.push(e.categoria);
-    sel.innerHTML = cats.map(c => `<option ${c === (e.categoria || 'Otros') ? 'selected' : ''}>${esc(c)}</option>`).join('');
-    const val = (id, v) => { document.getElementById(id).value = v == null ? '' : v; };
-    val('inv-nombre', e.nombre); val('inv-marca', e.marca); val('inv-referencia', e.referencia); val('inv-serie', e.serie);
-    val('inv-ubicacion', e.ubicacion); val('inv-cantidad', e.cantidad || 1); val('inv-fecha', e.fechaIngreso); val('inv-observaciones', e.observaciones);
-    invCodigoAuto = eq ? '' : siguienteCodigo(e.categoria);
-    val('inv-codigo', eq ? e.codigo : invCodigoAuto);
-    document.querySelectorAll('input[name="inv-estado"]').forEach(r => r.checked = r.value === (e.estado || 'bueno'));
-    document.getElementById('inv-enuso').checked = !!e.enUso;
-    document.getElementById('inv-ubicaciones').innerHTML = [...new Set(inventario.equipos.map(x => x.ubicacion).filter(Boolean))].map(u => `<option value="${esc(u)}">`).join('');
-    abrirModalInv('inv-equipo-modal');
-    setTimeout(() => document.getElementById('inv-nombre').focus(), 50);
-};
-document.getElementById('inv-categoria').addEventListener('change', (ev) => {
-    const c = document.getElementById('inv-codigo');
-    if (!c.value.trim() || c.value === invCodigoAuto) { invCodigoAuto = siguienteCodigo(ev.target.value); c.value = invCodigoAuto; }
-});
-window.guardarEquipoInv = async () => {
-    const v = (id) => document.getElementById(id).value;
-    const equipo = {
-        ...(invEditando ? { id: invEditando.id } : {}),
-        nombre: v('inv-nombre').trim(), codigo: v('inv-codigo').trim(), categoria: v('inv-categoria'), marca: v('inv-marca').trim(),
-        referencia: v('inv-referencia').trim(), serie: v('inv-serie').trim(), ubicacion: v('inv-ubicacion').trim(),
-        cantidad: +v('inv-cantidad') || 1, fechaIngreso: v('inv-fecha'), observaciones: v('inv-observaciones').trim(),
-        estado: (document.querySelector('input[name="inv-estado"]:checked') || {}).value || 'bueno',
-        enUso: document.getElementById('inv-enuso').checked
-    };
-    if (!equipo.nombre) { showAlert('Falta el nombre', 'Escribe el nombre del equipo.', true); return; }
-    try {
-        await conBoton(document.getElementById('inv-guardar-btn'), () => apiInventario('guardarEquipo', { equipo }, true));
-        window.cerrarModalInv('inv-equipo-modal');
-    } catch (e) { showAlert('No se pudo guardar', e.message, true); }
-};
-
-// --- Reportar novedad (cualquier miembro) ---
-const leerLS = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-const guardarLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-function abrirReporteInv(eq) {
-    if (!eq) return;
-    invReportando = eq;
-    document.getElementById('inv-rep-equipo').innerHTML = `<i class="fa-solid ${catDe(eq.categoria).i} text-orange-500 mr-1"></i>${eq.codigo ? esc(eq.codigo) + ' · ' : ''}${esc(eq.nombre)}`;
-    const nombres = [...new Set((equipoInfo.miembros || []).filter(m => m.activo && String(m.nombre || '').trim()).map(m => m.nombre.trim()))].sort((a, b) => a.localeCompare(b, 'es'));
-    const guardado = leerLS('inv_autor');
-    const sel = document.getElementById('inv-rep-autor'), otro = document.getElementById('inv-rep-autor-otro');
-    sel.innerHTML = '<option value="">— Elige tu nombre —</option>' + nombres.map(n => `<option ${n === guardado ? 'selected' : ''}>${esc(n)}</option>`).join('') + '<option value="__otro">Otra persona…</option>';
-    if (guardado && !nombres.includes(guardado)) { sel.value = '__otro'; otro.value = guardado; } else otro.value = '';
-    otro.classList.toggle('hidden', sel.value !== '__otro');
-    document.getElementById('inv-rep-texto').value = '';
-    document.getElementById('inv-rep-codigo').value = leerLS('inv_codigo');
-    abrirModalInv('inv-reporte-modal');
-}
-document.getElementById('inv-rep-autor').addEventListener('change', (ev) => {
-    const otro = document.getElementById('inv-rep-autor-otro');
-    otro.classList.toggle('hidden', ev.target.value !== '__otro'); if (ev.target.value === '__otro') otro.focus();
-});
-window.enviarReporteInv = async () => {
-    const sel = document.getElementById('inv-rep-autor').value;
-    const autor = (sel === '__otro' ? document.getElementById('inv-rep-autor-otro').value : sel).trim();
-    const texto = document.getElementById('inv-rep-texto').value.trim(), codigo = document.getElementById('inv-rep-codigo').value.trim();
-    if (autor.length < 2) { showAlert('Falta tu nombre', 'Elige tu nombre de la lista (o escríbelo).', true); return; }
-    if (texto.length < 3) { showAlert('Falta la novedad', 'Describe qué le pasa al equipo.', true); return; }
-    if (!codigo) { showAlert('Falta el código', 'Escribe el código del grupo. Si no lo tienes, pídeselo al líder del equipo.', true); return; }
-    try {
-        await conBoton(document.getElementById('inv-rep-btn'), () => apiInventario('reportar', { equipoId: invReportando.id, autor, texto, codigo }));
-        guardarLS('inv_autor', autor); guardarLS('inv_codigo', codigo);
-        window.cerrarModalInv('inv-reporte-modal');
-        showAlert('¡Reporte enviado!', `Gracias, ${autor}. La novedad de «${invReportando.nombre}» quedó registrada y el administrador fue avisado.`);
-    } catch (e) {
-        if (/código/i.test(e.message)) guardarLS('inv_codigo', '');
-        showAlert('No se pudo enviar', e.message, true);
-    }
-};
-
-// --- Resolver novedad (administrador) ---
-function abrirResolverInv(rep) {
-    if (!rep) return;
-    invResolviendo = rep;
-    const eq = inventario.equipos.find(e => e.id === rep.equipoId) || {};
-    const otrosAbiertos = inventario.reportes.filter(r => r.equipoId === rep.equipoId && r.estado !== 'resuelto' && r.id !== rep.id).length;
-    document.getElementById('inv-res-detalle').innerHTML = `<p class="font-bold">${esc(eq.nombre || '')}</p><p>${esc(rep.texto)}</p><p class="text-xs text-slate-500 mt-1">${esc(rep.autor)} · ${fechaHora(rep.fecha)}</p>`;
-    document.getElementById('inv-res-nota').value = '';
-    document.getElementById('inv-res-estado').value = otrosAbiertos ? 'novedad' : (eq.estado === 'malo' ? 'malo' : 'bueno');
-    const aviso = document.getElementById('inv-res-aviso');
-    aviso.classList.toggle('hidden', !otrosAbiertos);
-    aviso.textContent = otrosAbiertos ? `Este equipo tiene ${otrosAbiertos} novedad(es) abierta(s) más.` : '';
-    abrirModalInv('inv-resolver-modal');
-}
-window.confirmarResolverInv = async () => {
-    try {
-        await conBoton(document.getElementById('inv-res-btn'), () => apiInventario('resolverReporte', {
-            reporteId: invResolviendo.id, nota: document.getElementById('inv-res-nota').value.trim(), estadoFinal: document.getElementById('inv-res-estado').value
-        }, true));
-        window.cerrarModalInv('inv-resolver-modal');
-    } catch (e) { showAlert('No se pudo guardar', e.message, true); }
-};
-
-// --- Código del grupo (Configurar → Equipo) ---
 async function actualizarEstadoCodigoInv() {
     const p = document.getElementById('cfg-inv-codigo-estado'); if (!p) return;
     if (!esAdminInv()) { p.textContent = ''; return; }
@@ -2424,67 +2073,6 @@ window.guardarCodigoInventario = async () => {
         actualizarEstadoCodigoInv();
         showAlert('Código guardado', `El nuevo código para reportar novedades es «${codigo}». Compártelo con el grupo; el anterior deja de funcionar.`);
     } catch (e) { showAlert('No se pudo guardar el código', e.message, true); }
-};
-
-// --- Avisos de nuevos reportes en el celular del administrador ---
-async function refrescarAvisosInv() {
-    const box = document.getElementById('inv-avisos'); if (!box) return;
-    if (!esAdminInv() || !pushVapid) { box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    let activo = false;
-    if (pushActivo()) { try { activo = !!(await apiInventario('estado', { dispositivoId: pushIdGuardado() }, true)).avisosEnEsteDispositivo; } catch (e) {} }
-    box.innerHTML = activo
-        ? '<span class="text-emerald-300 font-bold"><i class="fa-solid fa-bell mr-1"></i>Recibes en este celular los avisos de nuevas novedades.</span>'
-        : '<span><i class="fa-regular fa-bell-slash mr-1"></i>Este celular no recibe avisos de nuevas novedades.</span><button type="button" onclick="activarAvisosInv(this)" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold">Recibir avisos aquí</button>';
-}
-window.activarAvisosInv = async (btn) => {
-    if (!pushActivo()) { await window.toggleNotificaciones(); if (!pushActivo()) return; }
-    try {
-        await conBoton(btn, () => apiInventario('registrarAvisos', { dispositivoId: pushIdGuardado() }, true));
-        showAlert('Avisos activados', 'Te llegará una notificación a este celular cada vez que alguien reporte una novedad de un equipo.');
-    } catch (e) { showAlert('No se pudieron activar', e.message, true); }
-    refrescarAvisosInv();
-};
-
-// --- Exportar ---
-const COLUMNAS_INV = [['Código', e => e.codigo || ''], ['Nombre', e => e.nombre], ['Categoría', e => e.categoria || 'Otros'], ['Marca', e => e.marca || ''],
-    ['Referencia', e => e.referencia || ''], ['N.º de serie', e => e.serie || ''], ['Ubicación', e => e.ubicacion || ''], ['Cantidad', e => e.cantidad || 1],
-    ['Fecha de ingreso', e => fechaCorta(e.fechaIngreso)], ['Estado', e => (INV_ESTADOS[e.estado] || INV_ESTADOS.bueno).l], ['En uso', e => e.enUso ? 'Sí' : 'No'], ['Observaciones', e => e.observaciones || '']];
-const equiposParaInforme = () => [...inventario.equipos].sort((a, b) => String(a.codigo || a.nombre).localeCompare(String(b.codigo || b.nombre), 'es', { numeric: true }));
-const hoyCO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-function cargarScript(src) {
-    return new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => mal(new Error('No se pudo descargar la herramienta de Excel. Revisa tu conexión.')); document.head.appendChild(sc); });
-}
-window.exportarInventarioExcel = async () => {
-    if (!inventario.equipos.length) { showAlert('Sin equipos', 'Aún no hay equipos para exportar.', true); return; }
-    try {
-        if (!window.XLSX) await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-        const filas = equiposParaInforme().map(e => Object.fromEntries(COLUMNAS_INV.map(([k, f]) => [k, f(e)])));
-        const hoja = XLSX.utils.json_to_sheet(filas, { header: COLUMNAS_INV.map(c => c[0]) });
-        hoja['!cols'] = [10, 28, 18, 14, 16, 14, 14, 9, 14, 13, 8, 40].map(w => ({ wch: w }));
-        hoja['!autofilter'] = { ref: hoja['!ref'] };
-        const libro = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(libro, hoja, 'Equipos');
-        XLSX.writeFile(libro, `Inventario de equipos ${hoyCO()}.xlsx`);
-    } catch (e) { showAlert('No se pudo exportar', e.message, true); }
-};
-window.imprimirInventario = () => {
-    if (!inventario.equipos.length) { showAlert('Sin equipos', 'Aún no hay equipos para el informe.', true); return; }
-    const eqs = equiposParaInforme();
-    const n = (k) => eqs.filter(e => e.estado === k).length;
-    const [y, m, d] = hoyCO().split('-');
-    document.getElementById('inv-print').innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #ea580c;padding-bottom:6px;margin-bottom:10px">
-            <div><div style="font-size:11px;font-weight:800;color:#c2410c;letter-spacing:.05em">MMM BOSTON MEDELLÍN · COMUNICACIONES</div>
-            <div style="font-size:22px;font-weight:800">Inventario de equipos</div></div>
-            <div style="font-size:11px;color:#475569;text-align:right">Fecha: ${d}/${m}/${y}<br>Total: ${eqs.length} · Bueno: ${n('bueno')} · Con novedad: ${n('novedad')} · Malo: ${n('malo')} · En uso: ${eqs.filter(e => e.enUso).length}</div>
-        </div>
-        <table><colgroup>${[6, 13, 9, 7, 8, 7, 7, 5, 7, 7, 4, 20].map(w => `<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${COLUMNAS_INV.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
-        <tbody>${eqs.map(e => `<tr>${COLUMNAS_INV.map(([k, f]) => `<td${k === 'Estado' ? ` style="font-weight:800;color:${e.estado === 'malo' ? '#b91c1c' : e.estado === 'novedad' ? '#b45309' : '#047857'}"` : ''}>${esc(f(e))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    document.body.classList.add('imprimiendo-inv');
-    const fin = () => { document.body.classList.remove('imprimiendo-inv'); window.removeEventListener('afterprint', fin); };
-    window.addEventListener('afterprint', fin);
-    setTimeout(() => { window.print(); setTimeout(fin, 1000); }, 50);
 };
 
 // ================= NOTIFICACIONES PUSH =================
@@ -2523,6 +2111,7 @@ async function pushRegistrar() {
     try { localStorage.setItem(PUSH_ID_KEY, id); } catch (e) {}
 }
 function pintarBotonNotif() {
+    estado.pushCambio++;
     const b = document.getElementById('notif-btn'); if (!b) return;
     const w = document.getElementById('cfg-notificar-wrap'); if (w) w.style.display = pushVapid ? 'flex' : 'none';
     const visible = !!pushVapid && !!db && (pushSoportado() || (esIOS && !esInstalada()));
@@ -2652,9 +2241,10 @@ async function iniciarNotificaciones() {
         const r = await fetch('/api/push-config', { cache: 'no-store' });
         if (r.ok) pushVapid = String(((await r.json()) || {}).vapidKey || '');
     } catch (e) { pushVapid = ''; }
+    estado.pushVapid = pushVapid;
     pintarBotonNotif();
     revisarRecordatorios();
-    refrescarAvisosInv();
+    estado.pushCambio++;
     // Si ya estaban activadas, se renueva el registro en silencio (los tokens pueden cambiar con el tiempo)
     if (pushVapid && db && pushActivo()) pushRegistrar().then(pintarBotonNotif).catch(e => console.warn('No se renovó el registro de avisos', e));
 }
@@ -2668,3 +2258,23 @@ iniciarNotificaciones();
 
 // Inicializar app principal
 initApp();
+
+// ================= SECCIONES EN VUE =================
+// Funciones de esta lógica que usan los componentes (ver src/estado.js)
+Object.assign(puente, {
+    iniciarSesion: (destino) => {
+        if (!auth || !db) { showAlert('No disponible', 'La administración del inventario necesita la conexión con Firebase.', true); return; }
+        if (esAdminInv()) return;
+        pendingAfterLogin = destino;
+        document.getElementById('admin-pass-input').value = '';
+        document.getElementById('admin-pass-error').classList.add('hidden');
+        document.getElementById('password-modal').classList.add('open');
+        document.getElementById('admin-email-input').focus();
+    },
+    cerrarSesion: () => window.logoutAdmin(),
+    miembros: () => equipoInfo.miembros || [],
+    pushActivo: () => pushActivo(),
+    pushIdGuardado: () => pushIdGuardado(),
+    activarNotificaciones: () => window.toggleNotificaciones()
+});
+montarInventario();

@@ -697,48 +697,8 @@
         </div>
 
         <!-- ===================== Tab: Inventario ===================== -->
-        <div id="inventario" class="tab-content">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <h2 class="text-3xl font-extrabold text-orange-800 flex items-center gap-3"><i class="fa-solid fa-boxes-stacked text-orange-500"></i> Inventario</h2>
-                <button id="inv-login-btn" onclick="loginInventario()" class="text-sm font-bold text-slate-500 hover:text-orange-700"><i class="fa-solid fa-lock mr-1"></i><span class="underline">Administrar</span></button>
-            </div>
-            <p class="text-slate-600 mb-4">Equipos del ministerio y su estado. Si algo no funciona bien, toca <strong>Reportar novedad</strong> en el equipo.</p>
-
-            <div id="inv-admin-bar" class="hidden bg-slate-800 text-white rounded-2xl p-3 sm:p-4 mb-4">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs font-bold uppercase tracking-wide text-slate-300 mr-1"><i class="fa-solid fa-user-shield mr-1 text-orange-400"></i>Administrador</span>
-                    <button onclick="abrirEquipoInv()" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 font-bold text-sm"><i class="fa-solid fa-plus"></i> Agregar equipo</button>
-                    <button onclick="exportarInventarioExcel()" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 font-bold text-sm"><i class="fa-solid fa-file-excel"></i> Excel</button>
-                    <button onclick="imprimirInventario()" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 font-bold text-sm"><i class="fa-solid fa-file-pdf"></i> PDF / Imprimir</button>
-                    <button onclick="logoutAdmin()" class="ml-auto text-xs font-bold text-slate-300 hover:text-white underline">Cerrar sesión</button>
-                </div>
-                <div id="inv-avisos" class="hidden mt-3 text-xs text-slate-300 flex flex-wrap items-center gap-2"></div>
-            </div>
-
-            <div id="inv-resumen" class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4"></div>
-
-            <div class="flex flex-col sm:flex-row gap-2 mb-4">
-                <div class="relative flex-1">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                    <input type="search" id="inv-buscar" placeholder="Buscar (nombre, código, marca, referencia...)" class="w-full border border-orange-200 bg-white rounded-full pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400">
-                </div>
-                <div class="grid grid-cols-3 gap-2 sm:flex">
-                    <select id="inv-f-estado" class="border border-orange-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"><option value="">Estado</option><option value="bueno">Bueno</option><option value="novedad">Con novedad</option><option value="malo">Malo</option></select>
-                    <select id="inv-f-categoria" class="border border-orange-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"><option value="">Categoría</option></select>
-                    <select id="inv-f-uso" class="border border-orange-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"><option value="">Uso</option><option value="si">En uso</option><option value="no">Sin usar</option></select>
-                </div>
-            </div>
-
-            <div class="flex items-center justify-between gap-2 mb-3">
-                <p id="inv-conteo" class="text-sm font-bold text-slate-500"></p>
-                <div class="inline-flex bg-white border border-orange-200 rounded-full p-1" role="group" aria-label="Forma de ver el inventario">
-                    <button type="button" data-vista="tarjetas" class="inv-vista-btn" aria-pressed="true" title="Ver en tarjetas"><i class="fa-solid fa-grip"></i><span>Tarjetas</span></button>
-                    <button type="button" data-vista="lista" class="inv-vista-btn" aria-pressed="false" title="Ver en lista"><i class="fa-solid fa-list"></i><span>Lista</span></button>
-                </div>
-            </div>
-            <div id="inv-lista" class="grid gap-3 md:grid-cols-2"></div>
-            <p id="inv-vacio" class="hidden text-center text-slate-500 py-8"></p>
-        </div>
+        <!-- La sección la dibuja el componente de Vue src/inventario/Inventario.vue -->
+        <div id="inventario" class="tab-content"></div>
 
         <!-- ===================== Tab: Evaluación ===================== -->
         <div id="evaluacion" class="tab-content">
@@ -837,93 +797,7 @@
         </div>
     </div>
 
-    <!-- Modal: Agregar / editar equipo del inventario -->
-    <div id="inv-equipo-modal" class="modal-overlay fixed inset-0 z-[105] items-center justify-center p-3 sm:p-6 bg-slate-900/70" role="dialog" aria-labelledby="inv-equipo-titulo">
-        <form id="inv-equipo-form" class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[94vh] flex flex-col" onsubmit="return false;">
-            <div class="bg-slate-800 text-white px-5 py-4 rounded-t-2xl flex justify-between items-center">
-                <h2 id="inv-equipo-titulo" class="text-lg font-bold"><i class="fa-solid fa-box text-orange-400 mr-2"></i>Equipo</h2>
-                <button type="button" onclick="cerrarModalInv('inv-equipo-modal')" class="text-slate-300 hover:text-white text-xl" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 overflow-y-auto space-y-4 bg-slate-50">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div class="sm:col-span-2"><label class="inv-lbl">Nombre *</label><input id="inv-nombre" maxlength="80" class="inv-in font-semibold" placeholder="Ej. Cámara Sony"></div>
-                    <div><label class="inv-lbl">Código</label><input id="inv-codigo" maxlength="20" class="inv-in uppercase" placeholder="Ej. CAM-01"></div>
-                    <div><label class="inv-lbl">Categoría</label><select id="inv-categoria" class="inv-in"></select></div>
-                    <div><label class="inv-lbl">Marca</label><input id="inv-marca" maxlength="60" class="inv-in" placeholder="Ej. Sony"></div>
-                    <div><label class="inv-lbl">Referencia</label><input id="inv-referencia" maxlength="60" class="inv-in" placeholder="Ej. HXR-NX100"></div>
-                    <div><label class="inv-lbl">N.º de serie <span class="normal-case font-normal">(opcional)</span></label><input id="inv-serie" maxlength="60" class="inv-in"></div>
-                    <div><label class="inv-lbl">Ubicación</label><input id="inv-ubicacion" maxlength="60" class="inv-in" list="inv-ubicaciones" placeholder="Ej. Cabina"><datalist id="inv-ubicaciones"></datalist></div>
-                    <div class="grid grid-cols-2 gap-3">
-                        <div><label class="inv-lbl">Cantidad</label><input id="inv-cantidad" type="number" min="1" max="9999" class="inv-in" value="1"></div>
-                        <div><label class="inv-lbl">Ingreso</label><input id="inv-fecha" type="date" class="inv-in"></div>
-                    </div>
-                </div>
-                <div>
-                    <label class="inv-lbl">Estado</label>
-                    <div class="grid grid-cols-3 gap-2" id="inv-estado-opciones">
-                        <label class="inv-estado-op"><input type="radio" name="inv-estado" value="bueno" class="sr-only"><span><i class="fa-solid fa-circle-check"></i> Bueno</span></label>
-                        <label class="inv-estado-op"><input type="radio" name="inv-estado" value="novedad" class="sr-only"><span><i class="fa-solid fa-triangle-exclamation"></i> Con novedad</span></label>
-                        <label class="inv-estado-op"><input type="radio" name="inv-estado" value="malo" class="sr-only"><span><i class="fa-solid fa-circle-xmark"></i> Malo</span></label>
-                    </div>
-                </div>
-                <label class="flex items-center gap-3 bg-white border border-slate-200 rounded-xl p-3 cursor-pointer">
-                    <input type="checkbox" id="inv-enuso" class="w-5 h-5 accent-sky-600">
-                    <span><span class="font-bold text-slate-700">En uso</span><span class="block text-xs text-slate-500">Está activo en el montaje habitual (no guardado en bodega).</span></span>
-                </label>
-                <div><label class="inv-lbl">Observaciones</label><textarea id="inv-observaciones" rows="3" maxlength="500" class="inv-in" placeholder="Ej. Incluye estuche y 2 baterías"></textarea></div>
-            </div>
-            <div class="px-5 py-4 border-t border-slate-200 flex justify-end gap-3 bg-white rounded-b-2xl">
-                <button type="button" onclick="cerrarModalInv('inv-equipo-modal')" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl">Cancelar</button>
-                <button type="submit" id="inv-guardar-btn" onclick="guardarEquipoInv()" class="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar</button>
-            </div>
-        </form>
-    </div>
-
-    <!-- Modal: Reportar novedad de un equipo -->
-    <div id="inv-reporte-modal" class="modal-overlay fixed inset-0 z-[105] items-center justify-center p-3 sm:p-6 bg-slate-900/70" role="dialog">
-        <form class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[94vh] flex flex-col" onsubmit="return false;">
-            <div class="bg-amber-500 text-white px-5 py-4 rounded-t-2xl flex justify-between items-center">
-                <h2 class="text-lg font-bold"><i class="fa-solid fa-triangle-exclamation mr-2"></i>Reportar novedad</h2>
-                <button type="button" onclick="cerrarModalInv('inv-reporte-modal')" class="text-white/80 hover:text-white text-xl" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 overflow-y-auto space-y-4">
-                <p id="inv-rep-equipo" class="font-bold text-slate-800"></p>
-                <div>
-                    <label class="inv-lbl">Tu nombre</label>
-                    <select id="inv-rep-autor" class="inv-in"></select>
-                    <input id="inv-rep-autor-otro" maxlength="60" class="inv-in mt-2 hidden" placeholder="Escribe tu nombre">
-                </div>
-                <div><label class="inv-lbl">¿Qué novedad tiene?</label><textarea id="inv-rep-texto" rows="3" maxlength="300" class="inv-in" placeholder="Ej. El cargador no sirve"></textarea></div>
-                <div><label class="inv-lbl">Código del grupo</label><input id="inv-rep-codigo" maxlength="12" autocomplete="off" class="inv-in" placeholder="Te lo comparte el líder del equipo"></div>
-            </div>
-            <div class="px-5 py-4 border-t border-slate-200 flex justify-end gap-3">
-                <button type="button" onclick="cerrarModalInv('inv-reporte-modal')" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl">Cancelar</button>
-                <button type="submit" id="inv-rep-btn" onclick="enviarReporteInv()" class="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl"><i class="fa-solid fa-paper-plane mr-2"></i>Enviar reporte</button>
-            </div>
-        </form>
-    </div>
-
-    <!-- Modal: Resolver una novedad (administrador) -->
-    <div id="inv-resolver-modal" class="modal-overlay fixed inset-0 z-[105] items-center justify-center p-3 sm:p-6 bg-slate-900/70" role="dialog">
-        <form class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[94vh] flex flex-col" onsubmit="return false;">
-            <div class="bg-emerald-600 text-white px-5 py-4 rounded-t-2xl flex justify-between items-center">
-                <h2 class="text-lg font-bold"><i class="fa-solid fa-circle-check mr-2"></i>Marcar como resuelta</h2>
-                <button type="button" onclick="cerrarModalInv('inv-resolver-modal')" class="text-white/80 hover:text-white text-xl" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 overflow-y-auto space-y-4">
-                <div id="inv-res-detalle" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-slate-700"></div>
-                <div><label class="inv-lbl">Nota (opcional)</label><textarea id="inv-res-nota" rows="2" maxlength="300" class="inv-in" placeholder="Ej. Se compró cargador nuevo"></textarea></div>
-                <div><label class="inv-lbl">Estado del equipo después</label>
-                    <select id="inv-res-estado" class="inv-in"><option value="bueno">Bueno</option><option value="novedad">Con novedad</option><option value="malo">Malo</option></select>
-                    <p id="inv-res-aviso" class="hidden text-xs text-amber-700 mt-1"></p>
-                </div>
-            </div>
-            <div class="px-5 py-4 border-t border-slate-200 flex justify-end gap-3">
-                <button type="button" onclick="cerrarModalInv('inv-resolver-modal')" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl">Cancelar</button>
-                <button type="submit" id="inv-res-btn" onclick="confirmarResolverInv()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl"><i class="fa-solid fa-check mr-2"></i>Resuelta</button>
-            </div>
-        </form>
-    </div>
+    <!-- Las ventanas del inventario (agregar/editar, reportar y resolver) las crea src/inventario/Inventario.vue -->
 
     <!-- Modal: Inicio de sesión de administrador (Firebase Auth) -->
     <div id="password-modal" class="modal-overlay fixed inset-0 z-[120] items-center justify-center p-4 bg-slate-900/60" role="dialog">
