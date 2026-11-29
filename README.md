@@ -39,3 +39,14 @@ cd tests && npm ci && npm test   # correr las pruebas
 
 Vercel compila y publica automáticamente cada cambio en `main`. Las ramas de trabajo generan una dirección de prueba.
 Documentación de funciones: `NOTIFICACIONES.md` (avisos, eventos, cumpleaños) e `INVENTARIO.md`.
+
+## Seguridad del sitio
+
+`vercel.json` define una política de seguridad de contenido (CSP) estricta: el navegador solo ejecuta el código de la propia
+app y el de Firebase (`www.gstatic.com`, `apis.google.com`), y la app solo se conecta con Firebase/Google y el video de YouTube.
+Por eso **no se escribe código dentro del HTML**: ni `<script>` con código ni `onclick="…"`. Los botones de `index.html`
+usan `data-accion="nombre"` (y `data-arg="…"`), que `src/main.js` atiende. Si se agrega un servicio externo nuevo
+(otro video, otra API), hay que permitir su dirección en la cabecera `Content-Security-Policy` de `vercel.json`.
+
+La herramienta de Excel (SheetJS 0.18.5) viene incluida en la app. Sus alertas de seguridad conocidas afectan solo a
+**leer** archivos de Excel; la app solo los crea.

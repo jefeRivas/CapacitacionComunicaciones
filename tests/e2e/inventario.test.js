@@ -42,7 +42,8 @@ async function rutaApi(route) {
 async function abrir(b, vp, authFile, extra = {}) {
   const ctx = await b.newContext({ viewport: vp, acceptDownloads: true, ...extra });
   await require(H + '/cdn.js')(ctx);
-  await ctx.route('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', r => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(NM + '/xlsx/dist/xlsx.full.min.js') }));
+  // La herramienta de Excel viene incluida en la app: si intentara descargarse de internet, la prueba lo bloquea
+  await ctx.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx/, r => r.abort());
   await ctx.route('https://www.gstatic.com/firebasejs/11.6.1/*', r => { const n = new URL(r.request().url()).pathname.split('/').pop();
     if (n === 'firebase-firestore.js') return r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(H + '/fs-mock-inv.js') });
     if (n === 'firebase-auth.js') return r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(H + '/' + authFile) });

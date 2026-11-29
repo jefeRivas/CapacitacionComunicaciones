@@ -23,6 +23,19 @@ window.closeAlert = () => document.getElementById('alert-modal').classList.remov
 registrarPestanas();
 registrarSesion();
 
+// Botones de index.html (encabezado, menús, inicio de sesión, aviso): en vez de código dentro del HTML, cada botón dice
+// qué hacer con data-accion (y data-arg). Así la política de seguridad del sitio puede prohibir todo código incrustado.
+const ACCIONES = ['openWeekly', 'openAportes', 'openPasswordPrompt', 'openTab', 'closePasswordPrompt', 'verifyPassword', 'closeAlert', 'openMore', 'closeMore'];
+document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-accion]'); if (!b) return;
+    const accion = b.dataset.accion;
+    if (accion === 'recargar') location.reload();
+    else if (ACCIONES.includes(accion)) window[accion](b.dataset.arg);
+    if ('cerrarMas' in b.dataset) window.closeMore();
+});
+// El formulario de inicio de sesión no se envía: lo maneja el botón «Ingresar» (también con la tecla Enter)
+document.getElementById('admin-login-form').addEventListener('submit', (e) => e.preventDefault());
+
 // Cerrar las ventanas de index.html (inicio de sesión, aviso, "Más") clicando afuera
 document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if (e.target === m) { m.classList.remove('open'); document.body.classList.remove('overflow-hidden'); } }));
 

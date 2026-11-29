@@ -13,6 +13,11 @@ const SEM = 'artifacts/comunicaciones-app/public/data/config/semana', EQ = 'arti
   pass('cabecera X-Content-Type-Options', h['x-content-type-options'] === 'nosniff');
   pass('no se puede meter la app dentro de otra página (clickjacking)', h['x-frame-options'] === 'DENY' && /frame-ancestors 'none'/.test(h['content-security-policy'] || ''));
   pass('cabeceras Referrer-Policy, Permissions-Policy y HSTS', !!h['referrer-policy'] && /camera=\(\)/.test(h['permissions-policy'] || '') && /max-age=/.test(h['strict-transport-security'] || ''));
+  const pol = Object.fromEntries((h['content-security-policy'] || '').split(';').map(x => x.trim().split(/\s+/)).filter(x => x[0]).map(([k, ...v]) => [k, v]));
+  pass('política de seguridad estricta: solo se ejecuta código de la app y de Firebase', (pol['script-src'] || []).join(' ') === "'self' https://www.gstatic.com https://apis.google.com", (pol['script-src'] || []).join(' '));
+  pass('la política no permite código incrustado ni eval', !/unsafe-inline|unsafe-eval/.test((pol['script-src'] || []).join(' ')) && (pol['default-src'] || []).join() === "'self'" && (pol['object-src'] || []).join() === "'none'");
+  const html = await new Promise((ok, mal) => http.get({ host: '127.0.0.1', port: 8770, path: '/' }, r => { let t = ''; r.on('data', c => t += c); r.on('end', () => ok(t)); }).on('error', mal));
+  pass('index.html no tiene código incrustado (scripts ni onclick)', !/<script(?![^>]*\bsrc=)[^>]*>/i.test(html) && !/\son[a-z]+\s*=/i.test(html.replace(/<meta[^>]*>/gi, '')));
   const sw = await pedir('/sw.js');
   pass('sw.js conserva su configuración (sin caché) además de las de seguridad', /no-store/.test(sw.headers['cache-control'] || '') && sw.headers['x-content-type-options'] === 'nosniff');
   // --- No publicados ---
@@ -52,6 +57,33 @@ const SEM = 'artifacts/comunicaciones-app/public/data/config/semana', EQ = 'arti
   pass('y se muestran como texto normal', txt.includes('Nota <img src=x') && txt.includes('<b>Ana</b>') && (await page.$$('#weekly-card img[src="x"]')).length === 0, txt.slice(0, 120));
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#weekly-download-btn')]);
   pass('la imagen descargable se sigue generando', !!dl);
+  // Código inyectado directamente en la página: la política lo bloquea (defensa extra si algún texto se colara como HTML)
+  await page.evaluate(() => {
+    const d = document.createElement('div'); d.innerHTML = '<img src="x" onerror="window.__xss2=1">'; document.body.appendChild(d);
+    const sc = document.createElement('script'); sc.textContent = 'window.__xss3 = 1'; document.body.appendChild(sc);
+  });
+  await page.waitForTimeout(400);
+  pass('la política bloquea código inyectado en la página', await page.evaluate(() => window.__xss2 === undefined && window.__xss3 === undefined));
+  pass('y el navegador avisa el bloqueo', csp.some(t => /inline/.test(t)));
+  csp.length = 0;   // desde aquí, cualquier bloqueo sería de la app
+  // Recorrido por la app: ninguna parte propia queda bloqueada por la política
+  const bloqueos = [];
+  await page.exposeFunction('__bloqueo', (t) => bloqueos.push(t));
+  await page.evaluate(() => document.addEventListener('securitypolicyviolation', e => window.__bloqueo(e.violatedDirective + ' ' + e.blockedURI)));
+  await page.evaluate(() => { document.querySelectorAll('.open').forEach(e => e.classList.remove('open')); document.body.classList.remove('overflow-hidden'); });
+  for (const t of ['inicio', 'camaras', 'textos', 'transmision', 'sonido', 'esquema', 'checklist', 'problemas', 'inventario', 'evaluacion']) {
+    await page.click(`.bn-btn[data-target="${t}"], .more-tile[data-target="${t}"]`, { force: true }).catch(async () => { await page.evaluate(t => window.openTab(t), t); });
+    await page.waitForTimeout(150);
+  }
+  await page.click('.bn-btn[data-target="more"]'); await page.click('.more-tile[data-target="evaluacion"]'); await page.waitForTimeout(150);
+  pass('los botones del menú funcionan sin código incrustado', await page.evaluate(() => document.querySelector('.tab-content.active').id === 'evaluacion' && !document.getElementById('more-sheet').classList.contains('open')));
+  await page.click('button:has-text("Iniciar Evaluación")'); await page.click('.option-btn >> nth=0'); await page.waitForTimeout(150);
+  await page.click('button[title="Configurar Programación"]'); await page.waitForTimeout(200);
+  pass('el botón Configurar pide iniciar sesión', await page.isVisible('#password-modal'));
+  await page.press('#admin-pass-input', 'Enter'); await page.waitForTimeout(200);
+  pass('Enter en el inicio de sesión no recarga la página y valida los campos', (await page.textContent('#admin-pass-error-text')) === 'Escribe el correo y la contraseña.' && await page.isVisible('#password-modal'));
+  await page.click('#password-modal button:has-text("Cancelar")');
+  pass('al recorrer la app no se bloquea nada propio', bloqueos.length === 0 && csp.length === 0, bloqueos.concat(csp).join(' | '));
   await page.screenshot({ path: OUT + '/seguridad.png' });
   pass('sin errores de JavaScript', errs.length === 0, errs.join(' | '));
   await b.close();

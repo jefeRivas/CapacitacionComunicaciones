@@ -38,15 +38,15 @@
                 <p class="hidden lg:block text-sm text-orange-100 italic mr-2">"Haciéndolo todo con excelencia"</p>
                 <!-- Botón de notificaciones (solo aparece cuando están configuradas) -->
                 <span id="campana" class="contents"><!-- componente de Vue: src/notificaciones/Campana.vue --></span>
-                <button onclick="openWeekly()" class="hdr-btn" aria-label="Programación" title="Programación">
+                <button data-accion="openWeekly" class="hdr-btn" aria-label="Programación" title="Programación">
                     <i class="fa-regular fa-calendar-days"></i><span class="hidden md:inline">Programación</span>
                 </button>
                 <!-- Botón Aportes (solo administrador: pide inicio de sesión) -->
-                <button onclick="openAportes()" class="hdr-btn" aria-label="Aportes mensuales" title="Aportes mensuales">
+                <button data-accion="openAportes" class="hdr-btn" aria-label="Aportes mensuales" title="Aportes mensuales">
                     <i class="fa-solid fa-coins"></i><span class="hidden md:inline">Aportes</span>
                 </button>
                 <!-- Botón Configurar Administrativo -->
-                <button onclick="openPasswordPrompt()" class="hdr-btn" aria-label="Configurar" title="Configurar Programación">
+                <button data-accion="openPasswordPrompt" class="hdr-btn" aria-label="Configurar" title="Configurar Programación">
                     <i class="fa-solid fa-gear"></i><span class="hidden md:inline">Configurar</span>
                 </button>
             </div>
@@ -54,34 +54,34 @@
 
         <div class="nav-strip hidden md:block">
         <nav class="max-w-6xl mx-auto px-2 sm:px-4 flex overflow-x-auto hide-scrollbar scroll-smooth" id="main-nav">
-            <button onclick="openTab('inicio')" class="tab-btn active px-4 py-3 text-sm sm:text-base font-bold text-orange-600 border-b-4 border-orange-500 whitespace-nowrap transition-colors hover:bg-orange-50" data-target="inicio">
+            <button data-accion="openTab" data-arg="inicio" class="tab-btn active px-4 py-3 text-sm sm:text-base font-bold text-orange-600 border-b-4 border-orange-500 whitespace-nowrap transition-colors hover:bg-orange-50" data-target="inicio">
                 <i class="fa-solid fa-house mr-1"></i> Inicio
             </button>
-            <button onclick="openTab('camaras')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="camaras">
+            <button data-accion="openTab" data-arg="camaras" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="camaras">
                 <i class="fa-solid fa-video mr-1"></i> Cámaras
             </button>
-            <button onclick="openTab('textos')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="textos">
+            <button data-accion="openTab" data-arg="textos" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="textos">
                 <i class="fa-solid fa-project-diagram mr-1"></i> Textos
             </button>
-            <button onclick="openTab('transmision')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="transmision">
+            <button data-accion="openTab" data-arg="transmision" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="transmision">
                 <i class="fa-solid fa-satellite-dish mr-1"></i> Transmisión
             </button>
-            <button onclick="openTab('sonido')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="sonido">
+            <button data-accion="openTab" data-arg="sonido" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="sonido">
                 <i class="fa-solid fa-sliders mr-1"></i> Sonido
             </button>
-            <button onclick="openTab('esquema')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="esquema">
+            <button data-accion="openTab" data-arg="esquema" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="esquema">
                 <i class="fa-solid fa-network-wired mr-1"></i> Esquema
             </button>
-            <button onclick="openTab('checklist')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="checklist">
+            <button data-accion="openTab" data-arg="checklist" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="checklist">
                 <i class="fa-solid fa-list-check mr-1"></i> Checklist
             </button>
-            <button onclick="openTab('problemas')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="problemas">
+            <button data-accion="openTab" data-arg="problemas" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="problemas">
                 <i class="fa-solid fa-screwdriver-wrench mr-1"></i> Problemas
             </button>
-            <button onclick="openTab('inventario')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="inventario">
+            <button data-accion="openTab" data-arg="inventario" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="inventario">
                 <i class="fa-solid fa-boxes-stacked mr-1"></i> Inventario
             </button>
-            <button onclick="openTab('evaluacion')" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-emerald-600 border-b-4 border-transparent hover:text-emerald-700 hover:bg-emerald-50 transition-colors whitespace-nowrap" data-target="evaluacion">
+            <button data-accion="openTab" data-arg="evaluacion" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-emerald-600 border-b-4 border-transparent hover:text-emerald-700 hover:bg-emerald-50 transition-colors whitespace-nowrap" data-target="evaluacion">
                 <i class="fa-solid fa-graduation-cap mr-1"></i> Evaluación
             </button>
         </nav>
@@ -91,7 +91,7 @@
     <!-- Aviso de conexión con la base de datos (solo aparece si algo falla) -->
     <div id="db-status" class="db-status" role="status">
         <i class="fa-solid fa-triangle-exclamation mr-1"></i><span id="db-status-text"></span>
-        <button onclick="location.reload()">Reintentar</button>
+        <button data-accion="recargar">Reintentar</button>
     </div>
 
     <main class="flex-grow max-w-6xl mx-auto w-full px-4 py-6 md:py-8 relative" id="swipe-area">
@@ -145,15 +145,15 @@
 
     <!-- Modal: Inicio de sesión de administrador (Firebase Auth) -->
     <div id="password-modal" class="modal-overlay fixed inset-0 z-[120] items-center justify-center p-4 bg-slate-900/60" role="dialog">
-        <form id="admin-login-form" class="modal-card bg-white p-6 rounded-2xl shadow-xl w-full max-w-sm" onsubmit="return false;">
+        <form id="admin-login-form" class="modal-card bg-white p-6 rounded-2xl shadow-xl w-full max-w-sm">
             <h3 class="font-bold text-xl text-slate-800 mb-2"><i class="fa-solid fa-lock text-slate-500 mr-2"></i> Acceso Admin</h3>
             <p class="text-sm text-slate-600 mb-4">Inicia sesión con la cuenta de administrador para configurar la página y gestionar los aportes.</p>
             <input type="email" id="admin-email-input" autocomplete="username" class="w-full border border-slate-300 p-3 rounded-lg mb-2 focus:outline-none focus:ring-2 focus:ring-orange-500" placeholder="Correo de administrador">
             <input type="password" id="admin-pass-input" autocomplete="current-password" class="w-full border border-slate-300 p-3 rounded-lg mb-2 focus:outline-none focus:ring-2 focus:ring-orange-500" placeholder="Contraseña">
             <p id="admin-pass-error" class="text-red-500 text-xs font-bold hidden mb-2"><i class="fa-solid fa-circle-xmark"></i> <span id="admin-pass-error-text">Correo o contraseña incorrectos.</span></p>
             <div class="flex justify-end gap-2 mt-4">
-                <button type="button" onclick="closePasswordPrompt()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition-colors">Cancelar</button>
-                <button type="submit" id="admin-login-btn" onclick="verifyPassword()" class="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition-colors">Ingresar</button>
+                <button type="button" data-accion="closePasswordPrompt" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition-colors">Cancelar</button>
+                <button type="submit" id="admin-login-btn" data-accion="verifyPassword" class="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition-colors">Ingresar</button>
             </div>
         </form>
     </div>
@@ -167,7 +167,7 @@
             <div id="alert-icon" class="w-16 h-16 bg-emerald-100 text-emerald-500 rounded-full flex items-center justify-center text-3xl mx-auto mb-4"><i class="fa-solid fa-check"></i></div>
             <h3 class="font-bold text-xl text-slate-800 mb-2" id="alert-title">¡Éxito!</h3>
             <p class="text-sm text-slate-600 mb-6" id="alert-msg">Guardado exitosamente.</p>
-            <button onclick="closeAlert()" class="w-full px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition-colors">Aceptar</button>
+            <button data-accion="closeAlert" class="w-full px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg transition-colors">Aceptar</button>
         </div>
     </div>
 
@@ -177,11 +177,11 @@
 
     <!-- Menú inferior fijo (móvil) -->
     <nav id="bottom-nav" aria-label="Secciones principales">
-        <button class="bn-btn active" data-target="inicio" onclick="openTab('inicio')"><span class="bn-ico"><i class="fa-solid fa-house"></i></span>Inicio</button>
-        <button class="bn-btn" data-target="camaras" onclick="openTab('camaras')"><span class="bn-ico"><i class="fa-solid fa-video"></i></span>Cámaras</button>
-        <button class="bn-btn" data-target="checklist" onclick="openTab('checklist')"><span class="bn-ico"><i class="fa-solid fa-list-check"></i></span>Checklist</button>
-        <button class="bn-btn" data-target="problemas" onclick="openTab('problemas')"><span class="bn-ico"><i class="fa-solid fa-screwdriver-wrench"></i></span>Problemas</button>
-        <button class="bn-btn" data-target="more" onclick="openMore()"><span class="bn-ico"><i class="fa-solid fa-grip"></i></span>Más</button>
+        <button class="bn-btn active" data-target="inicio" data-accion="openTab" data-arg="inicio"><span class="bn-ico"><i class="fa-solid fa-house"></i></span>Inicio</button>
+        <button class="bn-btn" data-target="camaras" data-accion="openTab" data-arg="camaras"><span class="bn-ico"><i class="fa-solid fa-video"></i></span>Cámaras</button>
+        <button class="bn-btn" data-target="checklist" data-accion="openTab" data-arg="checklist"><span class="bn-ico"><i class="fa-solid fa-list-check"></i></span>Checklist</button>
+        <button class="bn-btn" data-target="problemas" data-accion="openTab" data-arg="problemas"><span class="bn-ico"><i class="fa-solid fa-screwdriver-wrench"></i></span>Problemas</button>
+        <button class="bn-btn" data-target="more" data-accion="openMore"><span class="bn-ico"><i class="fa-solid fa-grip"></i></span>Más</button>
     </nav>
 
     <!-- Hoja "Más secciones" (móvil) -->
@@ -190,12 +190,12 @@
             <div class="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3"></div>
             <h3 class="font-extrabold text-slate-800 text-lg mb-3 px-1">Más secciones</h3>
             <div class="grid grid-cols-3 gap-3">
-                <button class="more-tile" data-target="textos" onclick="openTab('textos'); closeMore()"><i class="fa-solid fa-project-diagram"></i>Textos</button>
-                <button class="more-tile" data-target="transmision" onclick="openTab('transmision'); closeMore()"><i class="fa-solid fa-satellite-dish"></i>Transmisión</button>
-                <button class="more-tile" data-target="sonido" onclick="openTab('sonido'); closeMore()"><i class="fa-solid fa-sliders"></i>Sonido</button>
-                <button class="more-tile" data-target="esquema" onclick="openTab('esquema'); closeMore()"><i class="fa-solid fa-network-wired"></i>Esquema</button>
-                <button class="more-tile" data-target="inventario" onclick="openTab('inventario'); closeMore()"><i class="fa-solid fa-boxes-stacked"></i>Inventario</button>
-                <button class="more-tile eval" data-target="evaluacion" onclick="openTab('evaluacion'); closeMore()"><i class="fa-solid fa-graduation-cap"></i>Evaluación</button>
+                <button class="more-tile" data-target="textos" data-accion="openTab" data-arg="textos" data-cerrar-mas><i class="fa-solid fa-project-diagram"></i>Textos</button>
+                <button class="more-tile" data-target="transmision" data-accion="openTab" data-arg="transmision" data-cerrar-mas><i class="fa-solid fa-satellite-dish"></i>Transmisión</button>
+                <button class="more-tile" data-target="sonido" data-accion="openTab" data-arg="sonido" data-cerrar-mas><i class="fa-solid fa-sliders"></i>Sonido</button>
+                <button class="more-tile" data-target="esquema" data-accion="openTab" data-arg="esquema" data-cerrar-mas><i class="fa-solid fa-network-wired"></i>Esquema</button>
+                <button class="more-tile" data-target="inventario" data-accion="openTab" data-arg="inventario" data-cerrar-mas><i class="fa-solid fa-boxes-stacked"></i>Inventario</button>
+                <button class="more-tile eval" data-target="evaluacion" data-accion="openTab" data-arg="evaluacion" data-cerrar-mas><i class="fa-solid fa-graduation-cap"></i>Evaluación</button>
             </div>
         </div>
     </div>
@@ -206,17 +206,9 @@
     <!-- Vista de impresión del inventario (PDF) -->
     <div id="inv-print"></div>
 
-    <!-- Registro del service worker: script clásico e independiente, para que la app siga siendo instalable y funcione
-         sin conexión aunque la lógica principal (que depende de Firebase) no pueda cargar. -->
-    <script>
-        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-            window.addEventListener('load', function () {
-                navigator.serviceWorker.register('/sw.js', { scope: '/' })
-                    .then(function (reg) { reg.update(); })
-                    .catch(function (e) { console.warn('Service worker no registrado', e); });
-            });
-        }
-    </script>
+    <!-- Registro del service worker: script clásico e independiente (public/registro-sw.js), para que la app siga siendo
+         instalable y funcione sin conexión aunque la lógica principal (que depende de Firebase) no pueda cargar. -->
+    <script src="/registro-sw.js"></script>
     <script type="module" src="/src/main.js"></script>
 </body>
 </html>

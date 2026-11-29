@@ -215,14 +215,16 @@ async function activarAvisos() {
 
 // ---------- Exportar ----------
 const equiposParaInforme = () => [...eqs.value].sort((a, b) => String(a.codigo || a.nombre).localeCompare(String(b.codigo || b.nombre), 'es', { numeric: true }));
-function cargarScript(src) {
-    return new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => mal(new Error('No se pudo descargar la herramienta de Excel. Revisa tu conexión.')); document.head.appendChild(sc); });
+// La herramienta de Excel (SheetJS) viene incluida en la app y se descarga solo al exportar (archivo aparte).
+// Nota de seguridad: las alertas conocidas de esta versión afectan solo a LEER archivos de Excel; aquí solo se crean.
+async function cargarExcel() {
+    try { return await import('xlsx'); }
+    catch (e) { throw new Error('No se pudo descargar la herramienta de Excel. Revisa tu conexión.'); }
 }
 async function exportarExcel() {
     if (!eqs.value.length) { showAlert('Sin equipos', 'Aún no hay equipos para exportar.', true); return; }
     try {
-        if (!window.XLSX) await cargarScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-        const XLSX = window.XLSX;
+        const XLSX = await cargarExcel();
         const filas = equiposParaInforme().map(e => Object.fromEntries(COLUMNAS_INV.map(([k, f]) => [k, f(e)])));
         const hoja = XLSX.utils.json_to_sheet(filas, { header: COLUMNAS_INV.map(c => c[0]) });
         hoja['!cols'] = [10, 28, 18, 14, 16, 14, 14, 9, 14, 13, 8, 40].map(w => ({ wch: w }));
