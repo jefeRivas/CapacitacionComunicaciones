@@ -1,31 +1,27 @@
-// Servidor local que imita a Vercel: archivos estáticos + funciones /api + cabeceras de vercel.json + .vercelignore
-//   node devserver.js <carpeta-del-sitio> <puerto>
+// Servidor local que imita a Vercel: sitio compilado (dist/) + funciones /api + cabeceras de vercel.json
+//   node devserver.js <carpeta-del-repositorio> <puerto>
+// Antes de usarlo hay que compilar la app (npm run build en la raíz); tests/run.js lo hace solo.
 const http = require('http'), fs = require('fs'), path = require('path');
-const root = path.resolve(process.argv[2]), port = +process.argv[3];
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const repo = path.resolve(process.argv[2]), port = +process.argv[3];
+const root = path.join(repo, 'dist');
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf' };
 
 // Cabeceras definidas en vercel.json (patrones simples: "/(.*)" o rutas exactas)
 let reglas = [];
 try {
-  reglas = (JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).headers || []).map(h => ({
+  reglas = (JSON.parse(fs.readFileSync(path.join(repo, 'vercel.json'), 'utf8')).headers || []).map(h => ({
     re: new RegExp('^' + h.source.split('(.*)').map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'), headers: h.headers
   }));
 } catch (e) { /* sin vercel.json */ }
 const aplicarCabeceras = (pathname, res) => reglas.forEach(r => { if (r.re.test(pathname)) r.headers.forEach(h => res.setHeader(h.key, h.value)); });
 
-// Lo que .vercelignore excluye no se publica
-const ignorados = (() => {
-  try { return fs.readFileSync(path.join(root, '.vercelignore'), 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')); }
-  catch (e) { return []; }
-})();
-const ignorado = (rel) => rel.startsWith('.git') || rel.startsWith('node_modules') || ignorados.some(p =>
-  p.endsWith('/') ? rel.startsWith(p) : p.startsWith('*.') ? rel.endsWith(p.slice(1)) : rel === p);
+const ignorado = () => false;   // solo se publica lo que está en dist/
 
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   aplicarCabeceras(u.pathname, res);
   if (u.pathname.startsWith('/api/')) {
-    const f = path.join(root, u.pathname + '.js');
+    const f = path.join(repo, u.pathname + '.js');
     if (!fs.existsSync(f)) { res.statusCode = 404; return res.end('{}'); }
     let body = ''; req.on('data', c => body += c); req.on('end', async () => {
       try { req.body = body ? JSON.parse(body) : undefined; } catch (e) { req.body = body; }

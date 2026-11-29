@@ -28,7 +28,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: tests/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            tests/package-lock.json
+      - name: Instalar dependencias de la app
+        working-directory: .
+        run: npm ci
+      - name: Compilar la app (lo mismo que hace Vercel)
+        working-directory: .
+        run: npm run build
       - name: Instalar dependencias de prueba
         run: npm ci
       - name: Instalar Chromium
@@ -37,6 +45,8 @@ jobs:
         run: node run.js unit
       - name: Pruebas de la app en el navegador
         run: node run.js e2e
+        env:
+          SIN_COMPILAR: '1'   # ya se compiló en el paso anterior
       - name: Guardar capturas si algo falla
         if: failure()
         uses: actions/upload-artifact@v4

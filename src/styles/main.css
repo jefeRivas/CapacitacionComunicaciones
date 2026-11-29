@@ -1,0 +1,13 @@
+/* Hoja de estilos principal: Tailwind compilado + letra Nunito + íconos Font Awesome + estilos propios.
+   Todo queda dentro del proyecto (ya no se descarga de otros sitios cada vez que se abre la app). */
+@import "tailwindcss" source(none);
+@source "../../index.html";
+@source "../**/*.js";
+
+@import "@fontsource/nunito/400.css";
+@import "@fontsource/nunito/600.css";
+@import "@fontsource/nunito/700.css";
+@import "@fontsource/nunito/800.css";
+@import "@fortawesome/fontawesome-free/css/all.min.css";
+
+@import "./app.css";

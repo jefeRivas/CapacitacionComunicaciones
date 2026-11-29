@@ -1,6 +1,6 @@
-// Lógica de fechas de cumpleaños, extraída tal cual de index.html
+// Lógica de fechas de cumpleaños, extraída tal cual de src/main.js
 const fs = require('fs'); const assert = require('assert');
-const html = fs.readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8');
+const html = fs.readFileSync(require('path').join(__dirname, '..', '..', 'src', 'main.js'), 'utf8');
 const ini = html.indexOf('// ---- Cumpleaños (fecha'), fin = html.indexOf('// Vista previa en Configurar');
 const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const f = new Function('sinTildes', html.slice(ini, fin) + '; return { cumpleValido, sumarDias, lunesDe, fechaLarga, cumpleanosDeSemana };')(sinTildes);

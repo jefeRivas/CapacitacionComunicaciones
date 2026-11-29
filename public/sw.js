@@ -11,7 +11,7 @@
  *  - Recibe las notificaciones (push) que envía el administrador al cambiar la
  *    programación y abre la app al tocarlas.
  */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'comunicaciones-' + VERSION;
 const PRECACHE = [
   '/',

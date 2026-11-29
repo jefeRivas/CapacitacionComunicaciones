@@ -26,6 +26,14 @@ function esperarPuerto(port, ms = 15000) {
   // Dos copias locales de la app: sin y con notificaciones configuradas (clave pública de prueba).
   const servidores = [];
   if (archivos.some(f => f.startsWith('e2e'))) {
+    // Se prueba exactamente lo que se publica: la app compilada con Vite (dist/)
+    if (!process.env.SIN_COMPILAR) {
+      const vite = path.join(RAIZ, 'node_modules', 'vite', 'bin', 'vite.js');
+      if (!fs.existsSync(vite)) { console.error('Falta instalar las dependencias de la app: ejecuta "npm ci" en la raíz del repositorio.'); process.exit(1); }
+      const b = spawnSync(process.execPath, [vite, 'build', '--logLevel', 'error'], { cwd: RAIZ, encoding: 'utf8' });
+      if (b.status !== 0) { console.error('❌ La app no compila:\n' + b.stdout + b.stderr); process.exit(1); }
+      console.log('🔧 App compilada (dist/)');
+    }
     const dev = path.join(__dirname, 'helpers', 'devserver.js');
     servidores.push(spawn(process.execPath, [dev, RAIZ, '8770'], { stdio: 'ignore' }));
     servidores.push(spawn(process.execPath, [dev, RAIZ, '8771'], { stdio: 'ignore', env: { ...process.env, FIREBASE_VAPID_KEY: 'BClavePublicaDePruebas' } }));

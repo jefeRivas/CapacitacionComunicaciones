@@ -1,6 +1,6 @@
-// Prueba el algoritmo de asignación automática tal como está en index.html
+// Prueba el algoritmo de asignación automática tal como está en src/main.js
 const fs = require('fs'); const assert = require('assert');
-const html = fs.readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8');
+const html = fs.readFileSync(require('path').join(__dirname, '..', '..', 'src', 'main.js'), 'utf8');
 const ini = html.indexOf('function calcularAsignacion('), fin = html.indexOf('// Días servidos por cada miembro');
 const calcularAsignacion = new Function(html.slice(ini, fin) + '; return calcularAsignacion;')();
 const pass = (n, x = '') => console.log('PASS ' + n + (x ? ' -> ' + x : ''));
