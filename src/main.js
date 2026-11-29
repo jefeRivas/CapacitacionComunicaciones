@@ -3,8 +3,8 @@
 import './styles/main.css';
 import { appId } from './config.js';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { doc, onSnapshot, runTransaction, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { app, db, auth } from './firebase.js';
+import { doc, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { db, auth } from './firebase.js';
 import { estado, puente } from './estado.js';
 import { showAlert } from './ui/alerta.js';
 import { normalizarInventario } from './inventario/datos.js';
@@ -13,6 +13,9 @@ import { montarConfigurar, panelConfig } from './configurar/index.js';
 import { montarSemana, panelSemana } from './programacion/index.js';
 import { montarSecciones } from './secciones/index.js';
 import { montarAportes, panelAportes } from './aportes/index.js';
+import { montarCampana } from './notificaciones/index.js';
+import { pushActivo, pushIdGuardado, alternarNotificaciones, notificarProgramacion, iniciarNotificaciones } from './notificaciones/push.js';
+import { hayVersionNueva, vigilarVersion } from './util/version.js';
 import { stable, normProblemas } from './util/estable.js';
 import { dbDiagnostico } from './util/diagnostico.js';
 
@@ -197,7 +200,7 @@ async function guardarConfig({ nuevaSemana, miembros, problemas, notificar }) {
     const prevS = estado.dbRaw.semana || {};
     const cambioSemana = stable({ titulo: prevS.titulo, dias: prevS.dias, roles: prevS.roles, notas: prevS.notas })
         !== stable({ titulo: nuevaSemana.titulo, dias: nuevaSemana.dias, roles: nuevaSemana.roles, notas: nuevaSemana.notas });   // los eventos tienen sus propios recordatorios
-    const avisar = cambioSemana && !!pushVapid && !!notificar;
+    const avisar = cambioSemana && !!estado.pushVapid && !!notificar;
     const cambioProblemas = stable(problemas) !== (adminBaseline && adminBaseline.problemas);
     if (usaDb) {
         if (!currentUser || !adminBaseline) { showAlert('Sesión requerida', 'Inicia sesión como administrador y abre Configurar de nuevo para guardar.', true); return false; }
@@ -298,157 +301,6 @@ function handleGesture() {
 // La sección Inventario es un componente de Vue (src/inventario/); el código del grupo está en Configurar (src/configurar/).
 const esAdminInv = () => !!(currentUser || (auth && auth.currentUser));
 
-// ================= NOTIFICACIONES PUSH =================
-// Cada persona activa los avisos desde el botón de la campana. Su dispositivo queda registrado en Firebase
-// (artifacts/{appId}/public/data/dispositivos) y, cuando el administrador guarda un cambio en la programación,
-// el servidor (/api/notify en Vercel) envía la notificación a todos los dispositivos registrados.
-let pushVapid = '';
-const PUSH_ID_KEY = 'push_dispositivo_id';
-const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const esInstalada = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const pushSoportado = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const pushIdGuardado = () => { try { return localStorage.getItem(PUSH_ID_KEY) || ''; } catch (e) { return ''; } };
-const pushActivo = () => pushSoportado() && Notification.permission === 'granted' && !!pushIdGuardado();
-let messagingMod = null;
-async function pushMessaging() {
-    if (!messagingMod) messagingMod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-messaging.js");
-    if (!(await messagingMod.isSupported())) throw new Error('no-soportado');
-    return { m: messagingMod, messaging: messagingMod.getMessaging(app) };
-}
-async function pushIdDe(token) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
-}
-async function pushRegistrar() {
-    const { m, messaging } = await pushMessaging();
-    await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-    const reg = await navigator.serviceWorker.ready;
-    const token = await m.getToken(messaging, { vapidKey: pushVapid, serviceWorkerRegistration: reg });
-    if (!token) throw new Error('sin-token');
-    const id = await pushIdDe(token);
-    const anterior = pushIdGuardado();
-    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'dispositivos', id), {
-        token, plataforma: esIOS ? 'ios' : (/android/i.test(navigator.userAgent) ? 'android' : 'otro'), actualizado: Date.now()
-    });
-    if (anterior && anterior !== id) deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'dispositivos', anterior)).catch(() => {});
-    try { localStorage.setItem(PUSH_ID_KEY, id); } catch (e) {}
-}
-function pintarBotonNotif() {
-    estado.pushCambio++;
-    const b = document.getElementById('notif-btn'); if (!b) return;
-    const visible = !!pushVapid && !!db && (pushSoportado() || (esIOS && !esInstalada()));
-    b.style.display = visible ? '' : 'none';
-    const on = pushActivo();
-    b.classList.toggle('notif-on', on);
-    b.title = on ? 'Notificaciones activadas' : 'Activar notificaciones';
-    b.querySelector('i').className = on ? 'fa-solid fa-bell' : 'fa-regular fa-bell';
-}
-window.toggleNotificaciones = async () => {
-    if (esIOS && !pushSoportado()) {
-        showAlert('Instala la app primero', 'En iPhone las notificaciones solo funcionan con la app instalada (iOS 16.4 o superior). Toca el botón Compartir de Safari → «Agregar a pantalla de inicio», abre la app desde ese ícono y vuelve a tocar la campana.', true);
-        return;
-    }
-    if (!pushSoportado()) { showAlert('No disponible', 'Este navegador no permite notificaciones. Prueba con Chrome (Android) o con la app instalada en iPhone.', true); return; }
-    if (pushActivo()) {
-        if (!confirm('¿Desactivar las notificaciones en este dispositivo?')) return;
-        try {
-            const { m, messaging } = await pushMessaging();
-            await m.deleteToken(messaging).catch(() => {});
-            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'dispositivos', pushIdGuardado())).catch(() => {});
-        } catch (e) { console.warn(e); }
-        try { localStorage.removeItem(PUSH_ID_KEY); } catch (e) {}
-        pintarBotonNotif();
-        showAlert('Notificaciones desactivadas', 'Ya no recibirás avisos en este dispositivo. Puedes volver a activarlas cuando quieras con la campana.');
-        return;
-    }
-    if (Notification.permission === 'denied') {
-        showAlert('Notificaciones bloqueadas', 'Las bloqueaste para esta app. Actívalas en los ajustes del teléfono (o del sitio en el navegador) y vuelve a tocar la campana.', true);
-        return;
-    }
-    const permiso = await Notification.requestPermission();
-    if (permiso !== 'granted') { showAlert('Sin permiso', 'No se activaron las notificaciones porque no se dio el permiso.', true); return; }
-    try {
-        await pushRegistrar();
-        pintarBotonNotif();
-        showAlert('¡Notificaciones activadas!', 'Te avisaremos en este dispositivo cada vez que se actualice la programación.');
-    } catch (e) {
-        console.error('Error activando notificaciones', e);
-        const code = (e && (e.code || e.message)) || '';
-        showAlert('No se pudieron activar', /permission-denied/.test(code)
-            ? 'Firebase no permitió registrar este dispositivo. Falta la regla de Firestore para «dispositivos».'
-            : 'Revisa tu conexión a internet e inténtalo de nuevo.', true);
-    }
-};
-async function notificarProgramacion(titulo) {
-    const extra = (txt) => {
-        const msg = document.getElementById('alert-msg');
-        if (msg && document.getElementById('alert-modal').classList.contains('open')) msg.innerText += '\n\n' + txt;
-    };
-    try {
-        const u = auth && auth.currentUser; if (!u) return;
-        const r = await fetch('/api/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await u.getIdToken() },
-            body: JSON.stringify({ titulo: titulo || '' })
-        });
-        const j = await r.json().catch(() => ({}));
-        if (r.ok) extra(j.enviados ? `🔔 Se envió un aviso a ${j.enviados} dispositivo(s).` : '🔔 Aún no hay dispositivos con las notificaciones activadas.');
-        else extra('⚠️ No se pudo enviar el aviso: ' + (j.error || ('error ' + r.status)));
-    } catch (e) { console.warn('Aviso no enviado', e); extra('⚠️ No se pudo enviar el aviso (sin conexión con el servidor).'); }
-}
-// Respaldo de los recordatorios automáticos: cada vez que alguien abre la app (como mucho cada 5 minutos por
-// dispositivo) se pide al servidor que envíe los recordatorios pendientes. Es seguro: nunca se envían dos veces.
-const REVISION_KEY = 'recordatorios_ultima_revision';
-function revisarRecordatorios() {
-    if (!pushVapid || document.visibilityState === 'hidden') return;
-    let ultima = 0; try { ultima = +localStorage.getItem(REVISION_KEY) || 0; } catch (e) {}
-    if (Date.now() - ultima < 5 * 60 * 1000) return;
-    try { localStorage.setItem(REVISION_KEY, String(Date.now())); } catch (e) {}
-    fetch('/api/recordatorios', { method: 'POST', keepalive: true }).catch(() => {});
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarRecordatorios(); });
-
-// ================= VERSIÓN DE LA APP =================
-// Evita que una copia vieja de la app (abierta desde antes de una actualización) guarde y borre datos nuevos.
-let versionCargada = null;
-async function versionPublicada() {
-    if (location.protocol !== 'https:' && location.hostname !== 'localhost') return '';
-    try { const r = await fetch('/api/version', { cache: 'no-store' }); if (!r.ok) return ''; return String(((await r.json()) || {}).version || ''); }
-    catch (e) { return ''; }
-}
-async function hayVersionNueva() {
-    if (!versionCargada) return false;             // sin referencia (o sin conexión): no se bloquea nada
-    const v = await versionPublicada();
-    return !!v && v !== versionCargada;
-}
-versionPublicada().then(v => { versionCargada = v; });
-// Al volver a la app después de tenerla en segundo plano: si hay versión nueva y no se está editando nada, se recarga sola
-document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible') return;
-    if (!(await hayVersionNueva())) return;
-    const editando = [...document.querySelectorAll('.modal-overlay.open')].some(m => m.id !== 'weekly-modal' && m.id !== 'more-sheet');
-    if (!editando) location.reload();
-});
-
-async function iniciarNotificaciones() {
-    if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
-    try {
-        const r = await fetch('/api/push-config', { cache: 'no-store' });
-        if (r.ok) pushVapid = String(((await r.json()) || {}).vapidKey || '');
-    } catch (e) { pushVapid = ''; }
-    estado.pushVapid = pushVapid;
-    pintarBotonNotif();
-    revisarRecordatorios();
-    estado.pushCambio++;
-    // Si ya estaban activadas, se renueva el registro en silencio (los tokens pueden cambiar con el tiempo)
-    if (pushVapid && db && pushActivo()) pushRegistrar().then(pintarBotonNotif).catch(e => console.warn('No se renovó el registro de avisos', e));
-}
-// Al tocar una notificación se abre la programación
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => {
-    if (!ev.data) return;
-    if (ev.data.tipo === 'abrir-inventario') { window.closeWeekly && window.closeWeekly(); window.openTab('inventario'); }
-    else if (ev.data.tipo === 'abrir-programacion' && window.openWeekly) window.openWeekly();
-});
 // ================= SECCIONES EN VUE =================
 // Funciones de esta lógica que usan los componentes (ver src/estado.js)
 Object.assign(puente, {
@@ -465,7 +317,7 @@ Object.assign(puente, {
     miembros: () => estado.equipo.miembros || [],
     pushActivo: () => pushActivo(),
     pushIdGuardado: () => pushIdGuardado(),
-    activarNotificaciones: () => window.toggleNotificaciones(),
+    activarNotificaciones: () => alternarNotificaciones(),
     guardarConfig
 });
 montarInventario();
@@ -473,7 +325,9 @@ montarConfigurar();
 montarSemana();
 montarSecciones();
 montarAportes();
+montarCampana();
 
 // Inicializar (después de montar las secciones, porque la app puede abrir la programación de inmediato)
+vigilarVersion();
 iniciarNotificaciones();
 initApp();

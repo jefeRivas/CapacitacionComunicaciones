@@ -37,9 +37,7 @@
             <div class="flex items-center gap-2 shrink-0">
                 <p class="hidden lg:block text-sm text-orange-100 italic mr-2">"Haciéndolo todo con excelencia"</p>
                 <!-- Botón de notificaciones (solo aparece cuando están configuradas) -->
-                <button id="notif-btn" onclick="toggleNotificaciones()" class="hdr-btn" style="display:none" aria-label="Notificaciones" title="Activar notificaciones">
-                    <i class="fa-regular fa-bell"></i><span class="hidden md:inline">Avisos</span>
-                </button>
+                <span id="campana" class="contents"><!-- componente de Vue: src/notificaciones/Campana.vue --></span>
                 <button onclick="openWeekly()" class="hdr-btn" aria-label="Programación" title="Programación">
                     <i class="fa-regular fa-calendar-days"></i><span class="hidden md:inline">Programación</span>
                 </button>
