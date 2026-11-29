@@ -1,0 +1,5 @@
+# Archivos del repositorio que NO deben publicarse en el sitio
+tests/
+.github/
+*.md
+firestore.rules

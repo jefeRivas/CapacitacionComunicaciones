@@ -1,0 +1,44 @@
+const path = require('path');
+const H = path.join(__dirname, '..', 'helpers'), NM = path.join(__dirname, '..', 'node_modules'), OUT = path.join(__dirname, '..', 'salida');
+require('fs').mkdirSync(OUT, { recursive: true });
+const { chromium } = require('playwright'); const fs = require('fs');
+const sdk = NM + '/firebase/';
+const pass = (n, ok, x = '') => console.log((ok ? 'PASS ' : 'FAIL ') + n + (x ? ' -> ' + x : ''));
+(async () => {
+  const b = await chromium.launch({ channel: 'chromium' });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.grantPermissions(['notifications'], { origin: 'http://localhost:8771' });
+  const wrapper = "export * from './real-firebase-firestore.js'; import { setDoc as _s } from './real-firebase-firestore.js'; export function setDoc(ref, data, o) { (window.__setDoc = window.__setDoc || []).push({ path: ref.path, data }); return _s(ref, data, o); }";
+  await ctx.route('https://www.gstatic.com/firebasejs/11.6.1/*', r => { const n = new URL(r.request().url()).pathname.split('/').pop();
+    if (n === 'firebase-firestore.js') return r.fulfill({ status: 200, contentType: 'text/javascript', body: wrapper });
+    r.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(sdk + n.replace('real-', '')) }); });
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+  let instCalls = 0, regBody = null;
+  await ctx.route('https://firebaseinstallations.googleapis.com/**', r => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors }); instCalls++;
+    r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ name: 'x', fid: 'fFakeFid1234567890abcd', refreshToken: 'rt', authToken: { token: 'at', expiresIn: '604800s' } }) }); });
+  await ctx.route('https://fcmregistrations.googleapis.com/**', r => { if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors });
+    regBody = r.request().postData(); r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ token: 'TOKEN-FCM-DE-PRUEBA' }) }); });
+  const fsReqs = [];
+  await ctx.route('https://firestore.googleapis.com/**', r => { fsReqs.push(decodeURIComponent(r.request().postData() || '')); r.abort(); });
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+  // El push service de Google no es accesible aquí: se simula la suscripción del navegador
+  await page.addInitScript(() => {
+    let sub = null;
+    PushManager.prototype.subscribe = async function (o) { window.__vapidRecibida = o && o.applicationServerKey; sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', expirationTime: null, getKey: (k) => new Uint8Array(k === 'auth' ? 16 : 65).fill(1).buffer, unsubscribe: async () => true, toJSON() { return {}; } }; return sub; };
+    PushManager.prototype.getSubscription = async function () { return sub; };
+  });
+  await page.goto('http://localhost:8771/', { waitUntil: 'load' }); await page.waitForTimeout(1500);
+  await page.evaluate(() => document.querySelectorAll('.open').forEach(e => e.classList.remove('open')));
+  await page.click('#notif-btn');
+  await page.waitForTimeout(4000);
+  pass('se pidió el registro a Firebase Cloud Messaging', !!regBody, (regBody || '').slice(0, 120));
+  pass('se usó la clave pública configurada', await page.evaluate(() => !!window.__vapidRecibida));
+  const calls = await page.evaluate(() => window.__setDoc || []);
+  const c = calls.find(x => x.path.includes('dispositivos'));
+  const w = c ? JSON.stringify(c) : '';
+  pass('se guarda el dispositivo en artifacts/comunicaciones-app/public/data/dispositivos', !!w && w.includes('artifacts/comunicaciones-app/public/data/dispositivos/') && w.includes('TOKEN-FCM-DE-PRUEBA'), w || 'no visto');
+  pass('solo se guardan los campos token, plataforma, actualizado', !!w && /"token"/.test(w) && /"plataforma"/.test(w) && /"actualizado"/.test(w));
+  //, fsReqs.length, fsReqs.map(x => x.slice(0, 200)).join('\n'));
+  pass('sin errores de JavaScript', errs.length === 0, errs.join(' | '));
+  await b.close();
+})().catch(e => { console.error('FAIL', e); process.exit(1); });

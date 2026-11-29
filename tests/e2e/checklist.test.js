@@ -1,0 +1,35 @@
+const path = require('path');
+const H = path.join(__dirname, '..', 'helpers'), NM = path.join(__dirname, '..', 'node_modules'), OUT = path.join(__dirname, '..', 'salida');
+require('fs').mkdirSync(OUT, { recursive: true });
+const { chromium } = require('playwright'); const fs = require('fs');
+const sdk = NM + '/firebase/';
+const pass = (n, ok, x = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + n + (x ? ' -> ' + x : '')); if (!ok) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch({ channel: 'chromium' });
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await require(H + '/cdn.js')(ctx);
+  await ctx.route('https://www.gstatic.com/firebasejs/11.6.1/*', r => { const n = new URL(r.request().url()).pathname.split('/').pop();
+    if (n === 'firebase-firestore.js') return r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(H + '/fs-mock.js') });
+    if (n === 'firebase-auth.js') return r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(H + '/auth-mock.js') });
+    r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(sdk + n.replace('real-', '')) }); });
+  await ctx.route('**/api/**', r => r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }));
+  const page = await ctx.newPage(); const errs = []; page.on('pageerror', e => errs.push(e.message));
+  // Simula a alguien que ya tenía marcado "Cambiar de toma" (x-u1) antes del cambio
+  await page.addInitScript(() => { try { if (!sessionStorage.getItem('init')) { localStorage.setItem('comunicaciones-checklist-v4', JSON.stringify({ 'x-u1': true })); sessionStorage.setItem('init', '1'); } } catch (e) {} });
+  await page.goto('http://localhost:8770/', { waitUntil: 'load' }); await page.waitForTimeout(1500);
+  await page.evaluate(() => { document.querySelectorAll('.open').forEach(e => e.classList.remove('open')); document.body.classList.remove('overflow-hidden'); window.openTab('checklist'); });
+  await page.waitForTimeout(400);
+  const nuevo = page.locator('input[data-check="x-u0"]');
+  const durante = await nuevo.evaluate(el => [...el.closest('div').querySelectorAll('input[data-check]')].map(i => i.dataset.check + ': ' + i.nextElementSibling.textContent));
+  pass('es el primer punto de "Durante" en Transmisión', durante[0] === 'x-u0: Revisar el sonido en las redes (YouTube y Facebook) y garantizar que esté saliendo bien', durante.slice(0, 2).join(' | '));
+  pass('los demás puntos siguen en su orden', durante[1].startsWith('x-u1: Cambiar de toma') && durante.length === 8, durante.length + ' puntos');
+  pass('lo que ya estaba marcado se conserva', await page.isChecked('input[data-check="x-u1"]') && !(await nuevo.isChecked()));
+  await nuevo.scrollIntoViewIfNeeded(); await nuevo.check(); await page.waitForTimeout(200);
+  await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1200);
+  await page.evaluate(() => { document.querySelectorAll('.open').forEach(e => e.classList.remove('open')); window.openTab('checklist'); });
+  pass('se puede marcar y queda guardado', await page.isChecked('input[data-check="x-u0"]'));
+  await page.locator('input[data-check="x-u0"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: OUT + '/checklist-trx.png' });
+  pass('sin errores de JavaScript', errs.length === 0, errs.join(' | '));
+  await b.close();
+})().catch(e => { console.error('FAIL', e); process.exit(1); });

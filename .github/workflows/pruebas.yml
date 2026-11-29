@@ -1,0 +1,46 @@
+# Corre todas las pruebas automáticas en cada cambio (y en cada pull request).
+# Si alguna falla, GitHub marca el cambio con ❌ y avisa por correo.
+name: Pruebas
+
+on:
+  push:
+    branches: ['**']
+  pull_request: {}
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - name: Instalar dependencias de prueba
+        run: npm ci
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Pruebas unitarias (servidor y cálculos)
+        run: node run.js unit
+      - name: Pruebas de la app en el navegador
+        run: node run.js e2e
+      - name: Guardar capturas si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-de-pruebas
+          path: tests/salida/
+          retention-days: 7

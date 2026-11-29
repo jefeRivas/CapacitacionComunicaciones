@@ -1,0 +1,45 @@
+// Reglas de seguridad de Firestore que necesita la app (plantilla documentada).
+//
+// IMPORTANTE: este archivo NO se aplica solo. Las reglas reales están en la consola de Firebase:
+//   Firebase → Firestore Database → Reglas. Para usar esta versión, cópiala allí, reemplaza
+//   CORREO_ADMIN@ejemplo.com por el correo (o correos) de administrador y pulsa «Publicar».
+//   Por privacidad, el correo real NO se escribe aquí (el repositorio es público).
+//
+// Resumen de quién puede hacer qué:
+//   · config/*     (programación, equipo, eventos, inventario): todos leen; solo el administrador escribe.
+//                   El inventario y los recordatorios los escribe el servidor (Vercel) con su cuenta de servicio,
+//                   que no está sujeta a estas reglas.
+//   · aportes/*    solo el administrador lee y escribe.
+//   · dispositivos/* cada celular registra o quita su propio aviso; nadie puede leer la lista desde la app.
+//   · todo lo demás (recordatorios, privado/…): nadie desde la app; solo el servidor.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esAdmin() {
+      return request.auth != null
+        && request.auth.token.email in ['CORREO_ADMIN@ejemplo.com'];
+    }
+
+    match /artifacts/{appId}/public/data/config/{doc} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+
+    match /artifacts/{appId}/public/data/aportes/{doc=**} {
+      allow read, write: if esAdmin();
+    }
+
+    match /artifacts/{appId}/public/data/dispositivos/{id} {
+      allow read: if false;
+      allow delete: if true;
+      allow create, update: if request.resource.data.keys().hasOnly(['token', 'plataforma', 'actualizado'])
+                            && request.resource.data.token is string
+                            && request.resource.data.token.size() < 4096
+                            && request.resource.data.plataforma is string
+                            && request.resource.data.actualizado is number;
+    }
+
+    // Cualquier otra ruta queda cerrada para la app.
+  }
+}
