@@ -2,8 +2,6 @@
 // Firebase se sigue cargando desde su sitio oficial (gstatic), en una versión fija.
 import './styles/main.css';
 import { appId } from './config.js';
-import { CHECK_DATA, COLS } from './datos/checklist.js';
-import { quizData } from './datos/evaluacion.js';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { doc, collection, onSnapshot, writeBatch, runTransaction, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { app, db, auth } from './firebase.js';
@@ -14,6 +12,7 @@ import { normalizarInventario } from './inventario/datos.js';
 import { montarInventario } from './inventario/index.js';
 import { montarConfigurar, panelConfig } from './configurar/index.js';
 import { montarSemana, panelSemana } from './programacion/index.js';
+import { montarSecciones } from './secciones/index.js';
 import { stable, normProblemas } from './util/estable.js';
 import { dbDiagnostico } from './util/diagnostico.js';
 import { MESES } from './util/fechas.js';
@@ -80,9 +79,9 @@ async function initApp() {
             if (snap.exists()) {
                 const d = snap.data();
                 if (Array.isArray(d.miembros)) estado.equipo = { miembros: d.miembros };
-                if (Array.isArray(d.problemas)) { estado.problemas = d.problemas; renderProblemas(); }
+                if (Array.isArray(d.problemas)) estado.problemas = d.problemas;
             }
-        }, (error) => { console.error("Error escuchando equipo:", error); dbErrorCode = error && error.code; estado.dbError = dbErrorCode; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode)); loadLocalData(); renderProblemas(); });
+        }, (error) => { console.error("Error escuchando equipo:", error); dbErrorCode = error && error.code; estado.dbError = dbErrorCode; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode)); loadLocalData(); });
         // Inventario: lectura en vivo (todos pueden verlo)
         onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'inventario'), (snap) => {
             estado.inventario = normalizarInventario(snap.exists() ? snap.data() : null); estado.invCarga = 'ok';
@@ -103,7 +102,6 @@ function loadLocalData() {
         const pr = localStorage.getItem(STORAGE_KEY_PROBLEMAS);
         if (pr) { const arr = JSON.parse(pr); if (Array.isArray(arr)) estado.problemas = arr; }
     } catch (e) {}
-    renderProblemas();
 }
 
 // ================= EXPORTAR FUNCIONES AL SCOPE GLOBAL =================
@@ -157,11 +155,6 @@ window.openAdminModal = () => {
 window.closeAdminModal = () => panelConfig.cerrar();
 window.closeAlert = () => document.getElementById('alert-modal').classList.remove('open');
 window.openTab = (t) => handleOpenTab(t);
-window.resetChecklist = () => handleResetChecklist();
-window.startQuiz = () => handleStartQuiz();
-window.resetQuiz = () => handleResetQuiz();
-window.nextQuestion = () => handleNextQuestion();
-window.selectOption = (i, btn) => handleSelectOption(i, btn);
 
 // 'Enter' en el formulario de acceso envía el login a través del botón "Ingresar"
 
@@ -888,7 +881,6 @@ async function guardarConfig({ nuevaSemana, miembros, problemas, notificar }) {
         showAlert('Guardado Local', 'Sin base de datos, los cambios solo se guardaron en tu dispositivo.', true);
     }
     estado.semana = nuevaSemana; estado.equipo = { miembros }; if (!usaDb || cambioProblemas) estado.problemas = problemas;
-    renderProblemas();
     return true;
 }
 
@@ -947,213 +939,6 @@ function handleGesture() {
         else if (diffX > 0 && idx > 0) handleOpenTab(tabsOrder[idx - 1]);
     }
 }
-
-// ================= PROBLEMAS (render + buscador) =================
-function renderProblemas() {
-    const body = document.getElementById('problem-rows');
-    body.innerHTML = estado.problemas.map(p => `<tr><td data-label="Problema"><strong>${esc(p.problema)}</strong></td><td data-label="Posibles causas">${esc(p.causas)}</td><td data-label="Qué revisar">${esc(p.revisar)}</td></tr>`).join('');
-    document.getElementById('problem-none').classList.toggle('hidden', estado.problemas.length > 0);
-    document.getElementById('problem-empty').classList.add('hidden');
-    filterProblemas();
-}
-function filterProblemas() {
-    const q = document.getElementById('problem-search').value.trim().toLowerCase();
-    let visibles = 0;
-    document.querySelectorAll('#problem-rows tr').forEach(tr => {
-        const show = !q || tr.innerText.toLowerCase().includes(q);
-        tr.style.display = show ? '' : 'none';
-        if (show) visibles++;
-    });
-    document.getElementById('problem-empty').classList.toggle('hidden', visibles > 0 || estado.problemas.length === 0);
-}
-document.getElementById('problem-search').addEventListener('input', filterProblemas);
-renderProblemas();
-
-// ================= CHECKLIST =================
-// Cada item: [id, texto]
-
-
-function renderChecklist() {
-    const wrap = document.getElementById('check-sections');
-    wrap.innerHTML = CHECK_DATA.map(sec => `
-        <section data-section="${sec.id}" class="bg-white rounded-2xl border border-orange-100 shadow-sm overflow-hidden">
-            <div class="${sec.head} text-white px-6 py-3 font-bold text-xl flex items-center justify-between gap-2">
-                <span class="flex items-center gap-2"><i class="fa-solid ${sec.icon}"></i> ${sec.title}</span>
-                <span class="text-sm font-semibold" data-section-text="${sec.id}">0 de 0 (0%)</span>
-            </div>
-            <div class="w-full ${sec.track} h-2"><div data-section-bar="${sec.id}" class="${sec.bar} h-2 transition-all" style="width:0%"></div></div>
-            <div class="grid lg:grid-cols-3 gap-6 p-5">
-                ${COLS.map(col => `
-                <div>
-                    <h3 class="font-bold ${col.cls} mb-2"><i class="${col.icon} mr-2"></i>${col.label}</h3>
-                    ${sec[col.key].map(([cid, txt]) => `<label class="check-item"><input type="checkbox" data-check="${cid}"><span class="text-sm text-slate-700">${txt}</span></label>`).join('')}
-                </div>`).join('')}
-            </div>
-        </section>`).join('');
-
-    // Filtros
-    const filters = document.getElementById('check-filters');
-    const mk = (id, label) => `<button class="chip ${id === 'all' ? 'on' : ''}" data-filter="${id}">${label}</button>`;
-    filters.insertAdjacentHTML('beforeend', mk('all', 'Todos') + CHECK_DATA.map(s => mk(s.id, s.title.split(' ')[0])).join(''));
-    const fsel = document.getElementById('check-filter-select');
-    fsel.innerHTML = '<option value="all">Todos</option>' + CHECK_DATA.map(s => `<option value="${s.id}">${s.title}</option>`).join('');
-    const applyCheckFilter = (f) => {
-        filters.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.filter === f));
-        fsel.value = f;
-        document.querySelectorAll('[data-section]').forEach(sec => { sec.style.display = (f === 'all' || sec.dataset.section === f) ? '' : 'none'; });
-    };
-    filters.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => applyCheckFilter(chip.dataset.filter)));
-    fsel.addEventListener('change', () => applyCheckFilter(fsel.value));
-}
-
-const STORAGE_KEY_CHECK = 'comunicaciones-checklist-v4';
-function loadChecks() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CHECK)) || {}; } catch(e) { return {}; } }
-function saveChecks(s) { try { localStorage.setItem(STORAGE_KEY_CHECK, JSON.stringify(s)); } catch(e){} }
-
-function updateChecklistProgress() {
-    const boxes = document.querySelectorAll('input[data-check]');
-    const done = [...boxes].filter(b => b.checked).length;
-    const pct = boxes.length ? Math.round((done / boxes.length) * 100) : 0;
-    document.getElementById('check-progress-text').innerText = `${done} de ${boxes.length} (${pct}%)`;
-    document.getElementById('check-progress-bar').style.width = pct + '%';
-
-    document.querySelectorAll('[data-section]').forEach(sec => {
-        const id = sec.dataset.section, sb = sec.querySelectorAll('input[data-check]');
-        const sd = [...sb].filter(b => b.checked).length, sp = sb.length ? Math.round((sd / sb.length) * 100) : 0;
-        sec.querySelector(`[data-section-text="${id}"]`).innerText = `${sd} de ${sb.length} (${sp}%)`;
-        sec.querySelector(`[data-section-bar="${id}"]`).style.width = sp + '%';
-    });
-}
-
-renderChecklist();
-const state = loadChecks();
-document.querySelectorAll('input[data-check]').forEach(box => {
-    box.checked = !!state[box.dataset.check];
-    box.addEventListener('change', () => { const s = loadChecks(); s[box.dataset.check] = box.checked; saveChecks(s); updateChecklistProgress(); });
-});
-updateChecklistProgress();
-
-function handleResetChecklist() {
-    if (!confirm('¿Reiniciar todo el checklist?')) return;
-    document.querySelectorAll('input[data-check]').forEach(b => b.checked = false); saveChecks({}); updateChecklistProgress();
-}
-
-// ================= QUIZ (EVALUACIÓN) =================
-
-let currentQuestion = 0, score = 0, wrongTopics = new Set(), moduleStats = {};
-const STORAGE_KEY_QUIZ = 'comunicaciones-quiz-last';
-
-function showLastQuiz() {
-    document.getElementById('quiz-count').innerText = quizData.length;
-    try {
-        const last = JSON.parse(localStorage.getItem(STORAGE_KEY_QUIZ));
-        if (last) document.getElementById('quiz-last').innerText = `Tu último resultado: ${last.score} de ${last.total} (${last.date})`;
-    } catch(e) {}
-}
-
-function handleStartQuiz() {
-    currentQuestion = 0; score = 0; wrongTopics.clear(); moduleStats = {};
-    document.getElementById('quiz-intro').classList.add('hidden'); document.getElementById('quiz-results').classList.add('hidden'); document.getElementById('quiz-question-area').classList.remove('hidden');
-    loadQuestion();
-}
-
-function loadQuestion() {
-    document.getElementById('next-btn').classList.add('hidden');
-    const exp = document.getElementById('quiz-explanation'); exp.classList.add('hidden'); exp.innerHTML = '';
-    const q = quizData[currentQuestion];
-    document.getElementById('quiz-progress').innerText = `Pregunta ${currentQuestion + 1} de ${quizData.length}`;
-    document.getElementById('quiz-bar').style.width = (currentQuestion / quizData.length * 100) + '%';
-    document.getElementById('quiz-topic-badge').innerText = q.moduleName;
-    document.getElementById('question-text').innerText = q.question;
-
-    const optsContainer = document.getElementById('options-container');
-    optsContainer.innerHTML = '';
-    q.options.forEach((opt, index) => {
-        const btn = document.createElement('button');
-        btn.className = 'w-full text-left p-4 rounded-xl border-2 border-slate-200 hover:border-orange-400 hover:bg-orange-50 transition-all font-semibold text-slate-700 option-btn';
-        btn.innerText = opt;
-        btn.onclick = () => window.selectOption(index, btn);
-        optsContainer.appendChild(btn);
-    });
-}
-
-function handleSelectOption(selectedIndex, btnElement) {
-    if(!document.getElementById('next-btn').classList.contains('hidden')) return;
-    const q = quizData[currentQuestion], allBtns = document.querySelectorAll('.option-btn');
-    allBtns.forEach(b => { b.classList.remove('hover:border-orange-400', 'hover:bg-orange-50'); b.classList.add('opacity-50', 'cursor-not-allowed'); });
-
-    const stat = moduleStats[q.topic] || (moduleStats[q.topic] = { name: q.moduleName, ok: 0, total: 0 });
-    stat.total++;
-    const exp = document.getElementById('quiz-explanation');
-
-    if(selectedIndex === q.answer) {
-        btnElement.classList.remove('border-slate-200', 'opacity-50');
-        btnElement.classList.add('border-emerald-500', 'bg-emerald-50', 'text-emerald-800', 'opacity-100');
-        btnElement.innerHTML += ' <i class="fa-solid fa-circle-check float-right text-xl text-emerald-500"></i>';
-        score++; stat.ok++;
-        exp.className = 'mt-5 rounded-xl border p-4 text-sm bg-emerald-50 border-emerald-200 text-emerald-900';
-        exp.innerHTML = `<strong>¡Correcto!</strong> ${q.why}`;
-    } else {
-        btnElement.classList.remove('border-slate-200', 'opacity-50');
-        btnElement.classList.add('border-red-500', 'bg-red-50', 'text-red-800', 'opacity-100');
-        btnElement.innerHTML += ' <i class="fa-solid fa-circle-xmark float-right text-xl text-red-500"></i>';
-        allBtns[q.answer].classList.remove('border-slate-200', 'opacity-50');
-        allBtns[q.answer].classList.add('border-emerald-500', 'bg-emerald-50', 'opacity-100');
-        wrongTopics.add(JSON.stringify({id: q.topic, name: q.moduleName}));
-        exp.className = 'mt-5 rounded-xl border p-4 text-sm bg-amber-50 border-amber-200 text-amber-900';
-        exp.innerHTML = `<strong>No es esa.</strong> ${q.why}`;
-    }
-    exp.classList.remove('hidden');
-    const nb = document.getElementById('next-btn');
-    nb.innerHTML = currentQuestion === quizData.length - 1 ? 'Ver resultados <i class="fa-solid fa-flag-checkered ml-2"></i>' : 'Siguiente <i class="fa-solid fa-arrow-right ml-2"></i>';
-    nb.classList.remove('hidden');
-}
-
-function handleNextQuestion() {
-    currentQuestion++;
-    currentQuestion < quizData.length ? loadQuestion() : showResults();
-}
-
-function showResults() {
-    document.getElementById('quiz-question-area').classList.add('hidden'); document.getElementById('quiz-results').classList.remove('hidden');
-    const pct = Math.round((score / quizData.length) * 100);
-    document.getElementById('score-text').innerText = `${score} / ${quizData.length} (${pct}%)`;
-    try { localStorage.setItem(STORAGE_KEY_QUIZ, JSON.stringify({ score, total: quizData.length, date: new Date().toLocaleDateString('es-CO') })); } catch(e) {}
-
-    const icon = document.getElementById('result-icon'), title = document.getElementById('result-title');
-    if(pct === 100) {
-        icon.className = 'w-24 h-24 mx-auto rounded-full flex items-center justify-center text-5xl mb-6 bg-emerald-100 text-emerald-500'; icon.innerHTML = '<i class="fa-solid fa-trophy"></i>';
-        title.innerText = '¡Excelente Trabajo!'; title.className = 'text-3xl font-bold mb-2 text-emerald-600';
-    } else if (pct >= 70) {
-        icon.className = 'w-24 h-24 mx-auto rounded-full flex items-center justify-center text-5xl mb-6 bg-orange-100 text-orange-500'; icon.innerHTML = '<i class="fa-solid fa-thumbs-up"></i>';
-        title.innerText = '¡Muy Bien!'; title.className = 'text-3xl font-bold mb-2 text-orange-600';
-    } else {
-        icon.className = 'w-24 h-24 mx-auto rounded-full flex items-center justify-center text-5xl mb-6 bg-red-100 text-red-500'; icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
-        title.innerText = 'Hay oportunidad de mejora'; title.className = 'text-3xl font-bold mb-2 text-red-600';
-    }
-
-    // Puntaje por módulo
-    document.getElementById('module-scores').innerHTML = Object.values(moduleStats).map(s => {
-        const p = Math.round(s.ok / s.total * 100);
-        const color = p === 100 ? 'bg-emerald-500' : p >= 60 ? 'bg-orange-500' : 'bg-red-500';
-        return `<div class="bg-slate-50 border border-slate-200 rounded-lg p-3"><div class="flex justify-between text-sm font-bold text-slate-700 mb-1"><span>${s.name}</span><span>${s.ok}/${s.total}</span></div><div class="w-full bg-slate-200 rounded-full h-2"><div class="${color} h-2 rounded-full" style="width:${p}%"></div></div></div>`;
-    }).join('');
-
-    const recBox = document.getElementById('recommendations-box'), recList = document.getElementById('recommendations-list');
-    recList.innerHTML = '';
-    if(wrongTopics.size > 0) {
-        recBox.classList.remove('hidden');
-        Array.from(wrongTopics).map(t => JSON.parse(t)).forEach(topic => {
-            const li = document.createElement('li');
-            li.innerHTML = `<button onclick="window.openTab('${topic.id}')" class="underline hover:text-orange-900 transition-colors">Repasar módulo de ${topic.name}</button>`;
-            recList.appendChild(li);
-        });
-    } else { recBox.classList.add('hidden'); }
-}
-
-function handleResetQuiz() { document.getElementById('quiz-results').classList.add('hidden'); document.getElementById('quiz-intro').classList.remove('hidden'); showLastQuiz(); }
-
-showLastQuiz();
 
 // ================= INVENTARIO: código del grupo (Configurar → Equipo) =================
 // La sección Inventario es un componente de Vue (src/inventario/); el código del grupo está en Configurar (src/configurar/).
@@ -1332,6 +1117,7 @@ Object.assign(puente, {
 montarInventario();
 montarConfigurar();
 montarSemana();
+montarSecciones();
 
 // Inicializar (después de montar las secciones, porque la app puede abrir la programación de inmediato)
 iniciarNotificaciones();

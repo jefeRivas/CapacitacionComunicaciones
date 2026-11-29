@@ -639,114 +639,20 @@
         </div>
 
         <!-- ===================== Tab: Checklist ===================== -->
-        <div id="checklist" class="tab-content">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <h2 class="text-3xl font-extrabold text-orange-800 flex items-center gap-3"><i class="fa-solid fa-list-check text-orange-500"></i> Checklist del Servicio</h2>
-                <button onclick="resetChecklist()" class="text-sm font-bold border-2 border-slate-300 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-lg transition-colors">
-                    <i class="fa-solid fa-rotate-left mr-1"></i> Reiniciar checklist
-                </button>
-            </div>
-            <p class="text-slate-600 mb-4">Marca cada punto a medida que lo completas. Tu progreso se guarda en este navegador. <strong>Antes:</strong> domingos 1 hora antes, entre semana media hora antes.</p>
-
-            <!-- Filtro por rol -->
-            <div class="hidden sm:flex gap-2 overflow-x-auto hide-scrollbar pb-2 mb-4" id="check-filters">
-                <span class="self-center text-sm font-bold text-slate-500 mr-1 whitespace-nowrap"><i class="fa-solid fa-filter mr-1"></i>Mostrar:</span>
-            </div>
-            <!-- Móvil: lista desplegable (evita deslizar de lado y cambiar de pestaña) -->
-            <div class="sm:hidden mb-4">
-                <label for="check-filter-select" class="block text-sm font-bold text-slate-500 mb-1"><i class="fa-solid fa-filter mr-1"></i>Mostrar:</label>
-                <select id="check-filter-select" class="w-full border-2 border-orange-200 bg-white text-orange-800 font-bold rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-orange-400"></select>
-            </div>
-
-            <div class="bg-white rounded-xl border border-orange-100 shadow-sm p-4 mb-6">
-                <div class="flex justify-between text-sm font-bold text-slate-500 mb-2">
-                    <span>Progreso total</span><span id="check-progress-text">0%</span>
-                </div>
-                <div class="w-full bg-orange-100 rounded-full h-3 overflow-hidden">
-                    <div id="check-progress-bar" class="bg-orange-500 h-3 rounded-full transition-all" style="width:0%"></div>
-                </div>
-            </div>
-
-            <div class="space-y-8 mb-8" id="check-sections"></div>
-        </div>
+        <!-- La sección la dibuja el componente de Vue src/secciones/Checklist.vue -->
+        <div id="checklist" class="tab-content"></div>
 
         <!-- ===================== Tab: Problemas ===================== -->
-        <div id="problemas" class="tab-content">
-            <h2 class="text-3xl font-extrabold text-orange-800 mb-2 flex items-center gap-3"><i class="fa-solid fa-screwdriver-wrench text-orange-500"></i> Solución de Problemas</h2>
-            <p class="text-slate-600 mb-4">Regla general: avisa por radio, revisa lo más simple primero (cables, encendido, mute) y cambia <strong>una cosa a la vez</strong>.</p>
-
-            <div class="relative mb-4 max-w-md">
-                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                <input type="search" id="problem-search" placeholder="Buscar problema (ej. audio, textos, cámara)..." class="w-full border border-orange-200 bg-white rounded-full pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400">
-            </div>
-
-            <div class="table-wrapper bg-white mb-4">
-                <table class="problem-table">
-                    <thead>
-                        <tr><th>Problema</th><th>Posibles causas</th><th>Qué revisar</th></tr>
-                    </thead>
-                    <tbody id="problem-rows"></tbody>
-                </table>
-            </div>
-            <p id="problem-none" class="hidden text-center text-slate-500 py-4"><i class="fa-regular fa-face-meh mr-1"></i> Aún no hay problemas registrados.</p>
-            <p id="problem-empty" class="hidden text-center text-slate-500 py-4"><i class="fa-regular fa-face-meh mr-1"></i> No encontramos ese problema. Avisa al líder del equipo.</p>
-            <div class="bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-900 flex gap-3">
-                <i class="fa-solid fa-circle-info text-xl text-amber-500 flex-shrink-0"></i>
-                <p><strong>Importante:</strong> si un problema no se resuelve en un par de minutos, comunícalo al líder del equipo. Es mejor pedir ayuda a tiempo que arriesgar el servicio.</p>
-            </div>
-        </div>
+        <!-- La sección la dibuja el componente de Vue src/secciones/Problemas.vue -->
+        <div id="problemas" class="tab-content"></div>
 
         <!-- ===================== Tab: Inventario ===================== -->
         <!-- La sección la dibuja el componente de Vue src/inventario/Inventario.vue -->
         <div id="inventario" class="tab-content"></div>
 
         <!-- ===================== Tab: Evaluación ===================== -->
-        <div id="evaluacion" class="tab-content">
-            <div class="max-w-3xl mx-auto">
-                <h2 class="text-3xl font-extrabold text-orange-800 mb-2 text-center">Evaluación de Conocimientos</h2>
-                <p class="text-center text-slate-500 mb-8">Comprueba qué tanto has aprendido.</p>
-
-                <div id="quiz-container" class="bg-white rounded-2xl shadow-lg border border-orange-100 p-6 sm:p-10 relative overflow-hidden">
-                    <div id="quiz-intro" class="text-center">
-                        <div class="w-24 h-24 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center text-4xl mx-auto mb-6"><i class="fa-solid fa-clipboard-question"></i></div>
-                        <h3 class="text-2xl font-bold text-slate-800 mb-4">¿Listo para comenzar?</h3>
-                        <p class="text-slate-600 mb-2">El cuestionario consta de <strong id="quiz-count">19</strong> preguntas de todos los módulos. Después de cada respuesta verás una breve explicación y al final te daremos recomendaciones personalizadas.</p>
-                        <p id="quiz-last" class="text-sm text-slate-400 mb-6"></p>
-                        <button onclick="startQuiz()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform transform hover:-translate-y-1">Iniciar Evaluación</button>
-                    </div>
-
-                    <div id="quiz-question-area" class="hidden">
-                        <div class="flex justify-between items-center mb-3 text-sm font-bold text-slate-400">
-                            <span id="quiz-progress">Pregunta 1 de 16</span>
-                            <span id="quiz-topic-badge" class="bg-orange-100 text-orange-700 px-3 py-1 rounded-full uppercase text-xs">Módulo</span>
-                        </div>
-                        <div class="w-full bg-orange-100 rounded-full h-2 mb-6 overflow-hidden"><div id="quiz-bar" class="bg-orange-500 h-2 rounded-full transition-all" style="width:0%"></div></div>
-                        <h3 id="question-text" class="text-xl sm:text-2xl font-bold text-slate-800 mb-6 leading-tight">¿Pregunta?</h3>
-                        <div id="options-container" class="space-y-3"></div>
-                        <div id="quiz-explanation" class="hidden mt-5 rounded-xl border p-4 text-sm"></div>
-                        <div class="mt-8 flex justify-end">
-                            <button id="next-btn" onclick="nextQuestion()" class="hidden bg-slate-800 hover:bg-slate-900 text-white font-bold py-2 px-6 rounded-lg transition-colors">Siguiente <i class="fa-solid fa-arrow-right ml-2"></i></button>
-                        </div>
-                    </div>
-
-                    <div id="quiz-results" class="hidden text-center">
-                        <div id="result-icon" class="w-24 h-24 mx-auto rounded-full flex items-center justify-center text-5xl mb-6"></div>
-                        <h3 id="result-title" class="text-3xl font-bold mb-2">Resultados</h3>
-                        <p class="text-lg text-slate-600 mb-6">Tu puntuación: <span id="score-text" class="font-black text-2xl"></span></p>
-
-                        <div id="module-scores" class="grid sm:grid-cols-2 gap-3 text-left mb-6"></div>
-
-                        <div id="recommendations-box" class="bg-orange-50 rounded-xl p-6 text-left border border-orange-200 hidden">
-                            <h4 class="font-bold text-orange-800 mb-3 flex items-center"><i class="fa-solid fa-book-open mr-2"></i> Recomendaciones de Estudio:</h4>
-                            <p class="text-sm text-slate-600 mb-3">Sugerimos repasar estos módulos:</p>
-                            <ul id="recommendations-list" class="list-disc pl-5 space-y-2 text-orange-700 font-semibold"></ul>
-                        </div>
-
-                        <button onclick="resetQuiz()" class="mt-8 border-2 border-slate-300 text-slate-600 hover:bg-slate-50 font-bold py-2 px-6 rounded-lg transition-colors">Volver a intentar</button>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <!-- La sección la dibuja el componente de Vue src/secciones/Evaluacion.vue -->
+        <div id="evaluacion" class="tab-content"></div>
 
     </main>
 

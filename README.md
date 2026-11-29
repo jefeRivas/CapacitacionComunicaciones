@@ -7,7 +7,8 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 | Carpeta / archivo | Qué contiene |
 |---|---|
 | `index.html` | La estructura de las pantallas (secciones, ventanas y formularios). |
-| `src/main.js` | La lógica de las secciones que aún no pasan a Vue: checklist, evaluación, problemas, aportes, notificaciones; la carga de datos de Firebase y el guardado de Configurar. |
+| `src/main.js` | La lógica que aún no pasa a Vue: aportes, notificaciones, pestañas e inicio de sesión; la carga de datos de Firebase y el guardado de Configurar. |
+| `src/secciones/` | Pestañas **Checklist**, **Problemas** y **Evaluación** hechas con Vue. |
 | `src/configurar/` | Ventana **Configurar** hecha con Vue: `Configurar.vue` (programación, equipo, problemas, eventos y código del inventario) y `avisos.js` (felicitación y aviso de eventos). |
 | `src/programacion/` | Ventana de la **programación semanal** hecha con Vue (`Semana.vue`), su imagen para compartir (`imagen.js`) y los cálculos: cumpleaños, eventos, días de servicio y asignación automática. |
 | `src/inventario/` | Sección **Inventario** hecha con Vue: `Inventario.vue` (pantalla, filtros, vistas y ventanas), `TarjetaEquipo.vue`, `api.js` y `datos.js`. |
