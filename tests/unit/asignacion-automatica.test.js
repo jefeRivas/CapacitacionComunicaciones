@@ -1,8 +1,7 @@
-// Prueba el algoritmo de asignación automática tal como está en src/main.js
+// Prueba el algoritmo de asignación automática tal como está en src/programacion/asignacion.js
 const fs = require('fs'); const assert = require('assert');
-const html = fs.readFileSync(require('path').join(__dirname, '..', '..', 'src', 'main.js'), 'utf8');
-const ini = html.indexOf('function calcularAsignacion('), fin = html.indexOf('// Días servidos por cada miembro');
-const calcularAsignacion = new Function(html.slice(ini, fin) + '; return calcularAsignacion;')();
+const codigo = fs.readFileSync(require('path').join(__dirname, '..', '..', 'src', 'programacion', 'asignacion.js'), 'utf8').replace(/^export /gm, '');
+const calcularAsignacion = new Function(codigo + '; return calcularAsignacion;')();
 const pass = (n, x = '') => console.log('PASS ' + n + (x ? ' -> ' + x : ''));
 
 // Generador pseudoaleatorio reproducible

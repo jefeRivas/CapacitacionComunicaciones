@@ -1,9 +1,7 @@
-// Lógica de fechas de cumpleaños, extraída tal cual de src/main.js
-const fs = require('fs'); const assert = require('assert');
-const html = fs.readFileSync(require('path').join(__dirname, '..', '..', 'src', 'main.js'), 'utf8');
-const ini = html.indexOf('// ---- Cumpleaños (fecha'), fin = html.indexOf('// Vista previa en Configurar');
-const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const f = new Function('sinTildes', html.slice(ini, fin) + '; return { cumpleValido, sumarDias, lunesDe, fechaLarga, cumpleanosDeSemana };')(sinTildes);
+// Lógica de fechas de cumpleaños, tal cual está en src/util/fechas.js y src/programacion/cumpleanos.js
+const fs = require('fs'); const assert = require('assert'); const path = require('path');
+const leer = (...p) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', ...p), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const f = new Function(leer('util', 'fechas.js') + leer('programacion', 'cumpleanos.js') + '; return { cumpleValido, sumarDias, lunesDe, fechaLarga, cumpleanosDeSemana };')();
 const pass = (n, x = '') => console.log('PASS ' + n + (x ? ' -> ' + x : ''));
 const m = (nombre, cumple, activo = true) => ({ nombre, cumple, activo });
 const sinId = (l) => l.map(({ nombre, fecha }) => ({ nombre, fecha }));

@@ -7,11 +7,13 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 | Carpeta / archivo | Qué contiene |
 |---|---|
 | `index.html` | La estructura de las pantallas (secciones, ventanas y formularios). |
-| `src/main.js` | La lógica de las secciones que aún no pasan a Vue: programación, eventos, cumpleaños, checklist, evaluación, aportes, notificaciones. |
+| `src/main.js` | La lógica de las secciones que aún no pasan a Vue: ventana de programación (y su imagen), checklist, evaluación, problemas, aportes, notificaciones; y el guardado de Configurar. |
+| `src/configurar/` | Ventana **Configurar** hecha con Vue: `Configurar.vue` (programación, equipo, problemas, eventos y código del inventario) y `avisos.js` (felicitación y aviso de eventos). |
+| `src/programacion/` | Cálculos de la programación, sin pantalla: cumpleaños, eventos, días de servicio y asignación automática. |
 | `src/inventario/` | Sección **Inventario** hecha con Vue: `Inventario.vue` (pantalla, filtros, vistas y ventanas), `TarjetaEquipo.vue`, `api.js` y `datos.js`. |
-| `src/estado.js` | Estado compartido en vivo entre `main.js` y los componentes de Vue (sesión, inventario, notificaciones). |
+| `src/estado.js` | Estado compartido en vivo entre `main.js` y los componentes de Vue (sesión, programación, equipo, problemas, inventario, notificaciones). |
 | `src/firebase.js` | Conexión con Firebase (una sola para toda la app). |
-| `src/util/`, `src/ui/` | Utilidades compartidas (textos, ventana de aviso). |
+| `src/util/`, `src/ui/` | Utilidades compartidas (textos, fechas, comparación de datos, ventana de aviso). |
 | `src/config.js` | Conexión con Firebase (datos públicos del proyecto). |
 | `src/datos/` | Contenido editable: preguntas de la evaluación, puntos del checklist, problemas y datos iniciales. |
 | `src/styles/` | Estilos: Tailwind (se compila), letra Nunito, íconos Font Awesome y estilos propios. |

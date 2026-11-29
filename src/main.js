@@ -2,8 +2,6 @@
 // Firebase se sigue cargando desde su sitio oficial (gstatic), en una versión fija.
 import './styles/main.css';
 import { appId } from './config.js';
-import { DEFAULT_PROBLEMAS } from './datos/problemas.js';
-import { EQUIPO_INICIAL, SEMANA_INICIAL } from './datos/iniciales.js';
 import { CHECK_DATA, COLS } from './datos/checklist.js';
 import { quizData } from './datos/evaluacion.js';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -11,10 +9,14 @@ import { doc, collection, onSnapshot, writeBatch, runTransaction, setDoc, delete
 import { app, db, auth } from './firebase.js';
 import { estado, puente } from './estado.js';
 import { showAlert } from './ui/alerta.js';
-import { esc, sinTildes, joinEs } from './util/texto.js';
-import { apiInventario } from './inventario/api.js';
+import { esc, joinEs } from './util/texto.js';
 import { normalizarInventario } from './inventario/datos.js';
 import { montarInventario } from './inventario/index.js';
+import { montarConfigurar, panelConfig } from './configurar/index.js';
+import { stable, normProblemas } from './util/estable.js';
+import { MESES, hoyColombia, fechaLarga } from './util/fechas.js';
+import { cumpleanosAMostrar, textoSemanaCumple } from './programacion/cumpleanos.js';
+import { fmtEvento, eventoDia, eventoHora, eventosProximos } from './programacion/eventos.js';
 
 let currentUser;
 
@@ -22,9 +24,8 @@ let currentUser;
 // Los valores que trae este archivo (programación, equipo, problemas, aportes iniciales) son solo de respaldo para mostrar algo
 // mientras carga. NUNCA se escriben en la base de datos por sí solos: solo se guarda lo que el administrador edita
 // después de que los datos reales llegaron desde el servidor, y solo si nadie más los cambió mientras tanto.
-const dbRaw = { semana: undefined, equipo: undefined };   // undefined = aún no llega del servidor · null = no existe · objeto = datos reales
 let adminBaseline = null;
-const dbListo = () => dbRaw.semana !== undefined && dbRaw.equipo !== undefined;
+const dbListo = () => estado.dbRaw.semana !== undefined && estado.dbRaw.equipo !== undefined;
 let dbErrorCode = null, dbSlow = false;
 function dbDiagnostico(code) {
     if (location.protocol === 'file:') return 'Estás abriendo el archivo directamente desde el dispositivo. Para conectarse a Firebase, la página debe abrirse desde su dirección web (https), por ejemplo desde tu hosting.';
@@ -36,8 +37,7 @@ function dbMostrarEstado(msg) {
     if (!msg) { b.style.display = 'none'; return; }
     document.getElementById('db-status-text').textContent = msg; b.style.display = 'block';
 }
-const stable = (v) => JSON.stringify(v, (k, val) => (val && typeof val === 'object' && !Array.isArray(val)) ? Object.keys(val).sort().reduce((o, key) => (o[key] = val[key], o), {}) : val);
-const normProblemas = (arr) => (arr || []).map(p => ({ id: p.id, problema: String(p.problema || '').trim(), causas: String(p.causas || '').trim(), revisar: String(p.revisar || '').trim() })).filter(p => p.problema || p.causas || p.revisar);
+
 
 
 // ================= CONFIGURACIÓN SEMANAL =================
@@ -47,12 +47,7 @@ const STORAGE_KEY_SEMANA = 'comunicaciones-semana-config';
 const STORAGE_KEY_EQUIPO = 'comunicaciones-equipo-config';
 const STORAGE_KEY_PROBLEMAS = 'comunicaciones-problemas-config';
 
-// Lista de problemas (editable desde Configuración > Problemas). Estos son los valores iniciales.
-let problemasInfo = JSON.parse(JSON.stringify(DEFAULT_PROBLEMAS));
-
-let equipoInfo = JSON.parse(JSON.stringify(EQUIPO_INICIAL));
-
-let semanaInfo = JSON.parse(JSON.stringify(SEMANA_INICIAL));
+// La programación, el equipo y los problemas viven en el estado compartido (src/estado.js).
 
 function aperturaInicial() {
     if (new URLSearchParams(location.search).has('inventario')) window.openTab('inventario'); else openWeekly();
@@ -67,14 +62,14 @@ async function initApp() {
     }
     try {
         // La lectura es pública (según las reglas); solo se inicia sesión para administrar.
-        onAuthStateChanged(auth, (user) => { currentUser = user; estado.usuario = user; updateLogoutBtn(); });
+        onAuthStateChanged(auth, (user) => { currentUser = user; estado.usuario = user; });
         setTimeout(() => { if (!dbListo()) { dbSlow = true; dbMostrarEstado('Los datos guardados están tardando en cargar. ' + dbDiagnostico(dbErrorCode)); } }, 8000);
 
         const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'semana');
         onSnapshot(docRef, { includeMetadataChanges: true }, (docSnap) => {
-            if (!docSnap.metadata.fromCache) dbRaw.semana = docSnap.exists() ? docSnap.data() : null;
+            if (!docSnap.metadata.fromCache) estado.dbRaw.semana = docSnap.exists() ? docSnap.data() : null;
             if (dbListo()) dbMostrarEstado('');
-            if (docSnap.exists()) { semanaInfo = docSnap.data(); }
+            if (docSnap.exists()) { estado.semana = docSnap.data(); }
             renderWeekly();
             if (!initialRenderDone) { aperturaInicial(); initialRenderDone = true; }
         }, (error) => {
@@ -87,12 +82,12 @@ async function initApp() {
 
         const equipoRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'equipo');
         onSnapshot(equipoRef, { includeMetadataChanges: true }, (snap) => {
-            if (!snap.metadata.fromCache) dbRaw.equipo = snap.exists() ? snap.data() : null;
+            if (!snap.metadata.fromCache) estado.dbRaw.equipo = snap.exists() ? snap.data() : null;
             if (dbListo()) dbMostrarEstado('');
             if (snap.exists()) {
                 const d = snap.data();
-                if (Array.isArray(d.miembros)) { equipoInfo = { miembros: d.miembros }; renderWeekly(); }
-                if (Array.isArray(d.problemas)) { problemasInfo = d.problemas; renderProblemas(); }
+                if (Array.isArray(d.miembros)) { estado.equipo = { miembros: d.miembros }; renderWeekly(); }
+                if (Array.isArray(d.problemas)) { estado.problemas = d.problemas; renderProblemas(); }
             }
         }, (error) => { console.error("Error escuchando equipo:", error); dbErrorCode = error && error.code; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode)); loadLocalData(); renderProblemas(); });
         // Inventario: lectura en vivo (todos pueden verlo)
@@ -110,23 +105,18 @@ async function initApp() {
 function loadLocalData() {
     try {
         const saved = localStorage.getItem(STORAGE_KEY_SEMANA);
-        if (saved) semanaInfo = JSON.parse(saved);
+        if (saved) estado.semana = JSON.parse(saved);
         const eq = localStorage.getItem(STORAGE_KEY_EQUIPO);
-        if (eq) equipoInfo = JSON.parse(eq);
+        if (eq) estado.equipo = JSON.parse(eq);
         const pr = localStorage.getItem(STORAGE_KEY_PROBLEMAS);
-        if (pr) { const arr = JSON.parse(pr); if (Array.isArray(arr)) problemasInfo = arr; }
+        if (pr) { const arr = JSON.parse(pr); if (Array.isArray(arr)) estado.problemas = arr; }
     } catch (e) {}
     renderProblemas();
 }
 
-function updateLogoutBtn() {
-    const b = document.getElementById('admin-logout-btn');
-    if (b) b.classList.toggle('hidden', !currentUser);
-}
-
 // ================= EXPORTAR FUNCIONES AL SCOPE GLOBAL =================
 window.openWeekly = () => {
-    if (auth && db && dbRaw.semana === undefined) {
+    if (auth && db && estado.dbRaw.semana === undefined) {
         const msg = `<p class="p-5 text-center text-slate-500">Cargando la programación desde la base de datos…${(dbSlow || dbErrorCode) ? '<br><span class="text-sm text-amber-700 font-semibold">' + dbDiagnostico(dbErrorCode) + '</span>' : ''}</p>`;
         document.getElementById('weekly-table').innerHTML = msg; document.getElementById('weekly-cards').innerHTML = msg;
     } else renderWeekly();
@@ -175,41 +165,11 @@ window.verifyPassword = async () => {
 window.logoutAdmin = async () => { try { await signOut(auth); } catch (e) {} window.closeAdminModal(); window.closeAportes(); apStop(); };
 window.openAdminModal = () => {
     if (auth && db && !dbListo()) { showAlert('Aún no llegan los datos guardados', 'Configurar no se abre hasta que lleguen los datos reales de la base de datos; así se evita sobrescribir lo que ya tienes guardado. ' + dbDiagnostico(dbErrorCode), true); return; }
-    populateAdminForm();
-    adminBaseline = { semana: stable(dbRaw.semana), equipo: stable(dbRaw.equipo), problemas: stable(normProblemas(problemasInfo)) }; window.adminTab('prog'); updateLogoutBtn(); document.getElementById('admin-modal').classList.add('open'); document.body.classList.add('overflow-hidden'); };
-window.closeAdminModal = () => { document.getElementById('admin-modal').classList.remove('open'); document.body.classList.remove('overflow-hidden'); };
-window.adminTab = (t) => {
-    const on = ['border-orange-500', 'text-orange-600'], off = ['border-transparent', 'text-slate-500'];
-    ['prog', 'equipo', 'problemas', 'eventos'].forEach(n => {
-        document.getElementById('admin-pane-' + n).classList.toggle('hidden', n !== t);
-        const b = document.getElementById('admin-tab-' + n);
-        b.classList.remove(...on, ...off);
-        b.classList.add(...(n === t ? on : off));
-    });
+    adminBaseline = { semana: stable(estado.dbRaw.semana), equipo: stable(estado.dbRaw.equipo), problemas: stable(normProblemas(estado.problemas)) };
+    panelConfig.abrir();
 };
-window.addProblema = () => {
-    draftProblemas.push({ id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1000), problema: '', causas: '', revisar: '' });
-    renderProblemasUI();
-    const inputs = document.querySelectorAll('#cfg-problemas-container .p-titulo');
-    if (inputs.length) {
-        const last = inputs[inputs.length - 1];
-        last.focus();
-        last.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }
-};
-window.addMember = () => {
-    draftEquipo.push({ id: 'm' + Date.now().toString(36) + Math.floor(Math.random() * 1000), nombre: '', activo: true, skills: [], dias: DIAS_SERVICIO.map(d => d.k) });
-    renderEquipoUI(); renderScheduleGrid();
-    const inputs = document.querySelectorAll('#cfg-equipo-container input[type=text]');
-    if (inputs.length) {
-        const last = inputs[inputs.length - 1];
-        last.focus();
-        last.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }
-};
+window.closeAdminModal = () => panelConfig.cerrar();
 window.closeAlert = () => document.getElementById('alert-modal').classList.remove('open');
-window.addCfgNote = () => appendCfgNoteUI('', true, document.querySelectorAll('.cfg-note-row').length);
-window.saveAdminConfig = async () => await saveConfig();
 window.openTab = (t) => handleOpenTab(t);
 window.resetChecklist = () => handleResetChecklist();
 window.startQuiz = () => handleStartQuiz();
@@ -222,45 +182,11 @@ window.selectOption = (i, btn) => handleSelectOption(i, btn);
 // Cerrar modales clicando afuera
 document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if(e.target === m) { m.classList.remove('open'); document.body.classList.remove('overflow-hidden'); } }));
 
-// ================= EVENTOS (fecha y hora de Colombia) =================
-const EVENTOS_ZONA_OFFSET = '-05:00', EVENTOS_ZONA = 'America/Bogota';
-const EVENTO_VISIBLE_MS = 3 * 3600 * 1000;   // un evento se sigue mostrando hasta 3 horas después de empezar
-function inicioEvento(e) {
-    if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.fecha || '') || !/^\d{2}:\d{2}$/.test(e.hora || '')) return NaN;
-    return Date.parse(`${e.fecha}T${e.hora}:00${EVENTOS_ZONA_OFFSET}`);
-}
-const fmtEvento = (ms, op) => new Intl.DateTimeFormat('es-CO', { timeZone: EVENTOS_ZONA, ...op }).format(new Date(ms));
-const eventoDia = (ms) => { const t = fmtEvento(ms, { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); };
-const eventoHora = (ms) => fmtEvento(ms, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s+/g, ' ');
-function eventosProximos() {
-    const ahora = Date.now();
-    return (semanaInfo.eventos || [])
-        .map(e => ({ ...e, t: inicioEvento(e) }))
-        .filter(e => Number.isFinite(e.t) && String(e.titulo || '').trim() && e.t + EVENTO_VISIBLE_MS > ahora)
-        .sort((a, b) => a.t - b.t);
-}
-
 // ================= LÓGICA DE INTERFAZ SEMANAL =================
-// Cumpleaños que se muestran en la ventana de programación, calculados automáticamente con las fechas del equipo:
-// de lunes a sábado, la semana actual (lunes a domingo); el domingo, la semana que empieza al día siguiente
-// más quien cumpla ese mismo domingo.
-function semanaCumpleVisible() {
-    const hoy = hoyColombia();
-    const domingo = new Date(aUTC(hoy)).getUTCDay() === 0;
-    return { hoy, desde: domingo ? sumarDias(hoy, 1) : lunesDe(hoy), domingo };
-}
-function cumpleanosAMostrar(miembros) {
-    const { hoy, desde, domingo } = semanaCumpleVisible();
-    const lista = cumpleanosDeSemana(desde, miembros || []);
-    return domingo ? [...cumpleanosDeSemana(hoy, miembros || [], 1), ...lista] : lista;
-}
-function cumpleanosVigentes() { return cumpleanosAMostrar(equipoInfo.miembros); }
-function textoSemanaCumple() {
-    const { desde } = semanaCumpleVisible();
-    return `Semana del lunes ${fechaLarga(desde, { day: 'numeric', month: 'long' })} al domingo ${fechaLarga(sumarDias(desde, 6), { day: 'numeric', month: 'long' })}.`;
-}
+// Cumpleaños que se muestran en la ventana de programación (ver src/programacion/cumpleanos.js)
+function cumpleanosVigentes() { return cumpleanosAMostrar(estado.equipo.miembros); }
 function renderWeekly() {
-    document.getElementById('weekly-title').innerText = semanaInfo.titulo;
+    document.getElementById('weekly-title').innerText = estado.semana.titulo;
     const cumples = cumpleanosVigentes(), hoy = hoyColombia();
     document.getElementById('weekly-cumple-container').classList.toggle('hidden', !cumples.length);
     document.getElementById('weekly-cumple-rango').textContent = textoSemanaCumple();
@@ -269,9 +195,9 @@ function renderWeekly() {
         <span class="text-slate-700"><strong class="text-slate-900">${esc(c.nombre)}</strong> cumple años el <strong class="text-pink-700">${esc(fechaLarga(c.fecha))}</strong>${c.fecha === hoy ? ' <span class="ml-1 text-[11px] font-extrabold uppercase bg-pink-600 text-white rounded-full px-2 py-0.5 align-middle">¡Hoy!</span>' : ''}</span></li>`).join('');
 
     let html = '<table><thead><tr><th>Rol</th>';
-    semanaInfo.dias.forEach(d => { html += `<th class="text-center">${esc(d)}</th>`; });
+    estado.semana.dias.forEach(d => { html += `<th class="text-center">${esc(d)}</th>`; });
     html += '</tr></thead><tbody>';
-    semanaInfo.roles.forEach(r => {
+    estado.semana.roles.forEach(r => {
         html += `<tr><td class="font-bold text-orange-800 whitespace-nowrap"><i class="fa-solid ${esc(r.icono)} text-orange-500 mr-2"></i>${esc(r.rol)}</td>`;
         r.personas.forEach(p => { html += `<td class="text-center font-semibold text-slate-700">${esc(p)}</td>`; });
         html += '</tr>';
@@ -280,16 +206,16 @@ function renderWeekly() {
     document.getElementById('weekly-table').innerHTML = html;
 
     let cards = '';
-    semanaInfo.dias.forEach((d, i) => {
+    estado.semana.dias.forEach((d, i) => {
         cards += `<div class="bg-orange-50 border border-orange-200 rounded-xl overflow-hidden"><div class="bg-orange-100 text-orange-800 font-bold px-4 py-2">${esc(d)}</div><ul class="divide-y divide-orange-100">`;
-        semanaInfo.roles.forEach(r => {
+        estado.semana.roles.forEach(r => {
             cards += `<li class="flex items-center justify-between gap-3 px-4 py-2 text-sm"><span class="font-bold text-orange-800"><i class="fa-solid ${esc(r.icono)} text-orange-500 mr-2"></i>${esc(r.rol)}</span><span class="font-semibold text-slate-700 text-right">${esc(r.personas[i] || '-')}</span></li>`;
         });
         cards += '</ul></div>';
     });
     document.getElementById('weekly-cards').innerHTML = cards;
 
-    const eventos = eventosProximos();
+    const eventos = eventosProximos(estado.semana.eventos);
     document.getElementById('weekly-eventos-container').classList.toggle('hidden', eventos.length === 0);
     const hoyCO = fmtEvento(Date.now(), { year: 'numeric', month: '2-digit', day: '2-digit' });
     document.getElementById('weekly-eventos').innerHTML = eventos.map(e => {
@@ -307,10 +233,10 @@ function renderWeekly() {
         </li>`; }).join('');
 
     let notes = '';
-    if(semanaInfo.notas.length === 0) { document.getElementById('weekly-notes-container').classList.add('hidden'); }
+    if(estado.semana.notas.length === 0) { document.getElementById('weekly-notes-container').classList.add('hidden'); }
     else {
         document.getElementById('weekly-notes-container').classList.remove('hidden');
-        semanaInfo.notas.forEach(n => {
+        estado.semana.notas.forEach(n => {
             const icon = n.conIcono ? `<i class="fa-solid fa-circle-exclamation text-amber-500 mt-1"></i>` : `<i class="fa-solid fa-minus text-amber-300 mt-1"></i>`;
             notes += `<li class="flex items-start gap-3">${icon}<span>${esc(n.texto)}</span></li>`;
         });
@@ -355,7 +281,7 @@ function renderScheduleImage(ctx, W, H) {
     // ---- Encabezado ----
     const innerW = W - PAD * 2;
     ctx.font = `700 32px ${IMG_FONT}`;
-    const titleLines = wrapLines(ctx, semanaInfo.titulo || 'Programación', innerW - 64);
+    const titleLines = wrapLines(ctx, estado.semana.titulo || 'Programación', innerW - 64);
     const headH = 40 + 22 + 60 + titleLines.length * 42 + 28;
     let y = PAD;
     const grad = ctx.createLinearGradient(PAD, 0, W - PAD, 0);
@@ -389,9 +315,9 @@ function renderScheduleImage(ctx, W, H) {
     }
 
     // ---- Tabla ----
-    const cols = semanaInfo.dias.map((d, i) => ({ d, i })).filter(c => (c.d || '').trim());
+    const cols = estado.semana.dias.map((d, i) => ({ d, i })).filter(c => (c.d || '').trim());
     const firstW = 250, colW = (innerW - firstW) / Math.max(cols.length, 1);
-    const rows = semanaInfo.roles.map(r => {
+    const rows = estado.semana.roles.map(r => {
         let size = 26, lines;
         for (; size >= 20; size -= 3) {
             ctx.font = `700 ${size}px ${IMG_FONT}`;
@@ -446,7 +372,7 @@ function renderScheduleImage(ctx, W, H) {
     y += tableH + 28;
 
     // ---- Eventos ----
-    const evs = eventosProximos();
+    const evs = eventosProximos(estado.semana.eventos);
     if (evs.length) {
         ctx.textAlign = 'left';
         const textW = innerW - 56 - 120;
@@ -481,7 +407,7 @@ function renderScheduleImage(ctx, W, H) {
     }
 
     // ---- Notas ----
-    const notas = (semanaInfo.notas || []).filter(n => (n.texto || '').trim());
+    const notas = (estado.semana.notas || []).filter(n => (n.texto || '').trim());
     if (notas.length) {
         ctx.textAlign = 'left'; ctx.font = `600 24px ${IMG_FONT}`;
         const textW = innerW - 56 - 44;
@@ -521,7 +447,7 @@ async function buildScheduleBlob() {
 }
 
 function scheduleFileName() {
-    const slug = String(semanaInfo.titulo || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const slug = String(estado.semana.titulo || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     return (slug || 'programacion-comunicaciones') + '.png';
 }
 
@@ -551,7 +477,7 @@ window.shareScheduleImage = () => withBusy('weekly-share-btn', '<i class="fa-sol
     const blob = await buildScheduleBlob();
     if (!blob) throw new Error('blob vacío');
     const name = scheduleFileName();
-    try { await navigator.share({ files: [new File([blob], name, { type: 'image/png' })], title: semanaInfo.titulo || 'Programación' }); }
+    try { await navigator.share({ files: [new File([blob], name, { type: 'image/png' })], title: estado.semana.titulo || 'Programación' }); }
     catch (e) { if (e && e.name !== 'AbortError') triggerDownload(blob, name); }
 });
 
@@ -566,7 +492,6 @@ try {
 const AP_INICIALES = [{"id":"h01","nombre":"Jeferson Rivas Murillo","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h02","nombre":"Miguel Julian Rodriguez Villamizar","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h03","nombre":"Jose Rolon","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h04","nombre":"Vanessa Cuesta","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h05","nombre":"Cristian Camilo Rivas Murillo","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h06","nombre":"Wilder Moreno","inicio":0,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h07","nombre":"Mirlan Palacio","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h08","nombre":"Maritza Sánchez Mena","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h09","nombre":"Sebastián Quintero López","inicio":0,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h10","nombre":"Andrés Cuervo","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000}],"saldo":10000},{"id":"h11","nombre":"Juan Carlos Mena","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h12","nombre":"Robert Hoyos","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h13","nombre":"Angélica Cárdenas","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h14","nombre":"Alfonso Gamez","inicio":0,"meses":[{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h15","nombre":"Paola Leon","inicio":0,"meses":[{"p":0,"t":0},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h16","nombre":"Samuel Quintero","inicio":0,"meses":[{"p":5000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h17","nombre":"Libardo Quiceno","inicio":0,"meses":[{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h18","nombre":"Sergio Quiceno","inicio":0,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h19","nombre":"Herry Moreno","inicio":0,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h20","nombre":"Jorge Ivan","inicio":3,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":10000,"t":10000},{"p":10000,"t":10000},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h21","nombre":"Yustin Murillo","inicio":8,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h22","nombre":"Samuel Colorado","inicio":8,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0},{"id":"h23","nombre":"Branyi Cataño","inicio":8,"meses":[{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0},{"p":0,"t":0}],"saldo":0}];
 
 // ---- Cálculo (sin acceso a la base de datos) ----
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 let aportesCfg = { tarifa: 10000, receptores: ['Maritza Sánchez', 'Jeferson Rivas'], consecutivo: 0 };
 
 // Estado de un mes: 'na' (aún no le corresponde), 'pend' (sin pago), 'parcial' o 'ok'
@@ -1222,514 +1147,18 @@ try {
 } catch (e) {}
 apEl('ap-monto').addEventListener('input', apPreview);
 
-// ================= PANEL ADMIN =================
-// Estado temporal del panel (se confirma al guardar)
-let draftEquipo = [];   // copia editable de los miembros
-let draftSel = [];      // draftSel[rol][día] = '' | idMiembro | 'legacy:Nombre'
-let draftProblemas = []; // copia editable de la lista de problemas
-let draftEventos = [];   // copia editable de la lista de eventos
-
-const roleNames = () => semanaInfo.roles.map(r => r.rol);
-
-function populateAdminForm() {
-    document.getElementById('cfg-titulo').value = semanaInfo.titulo;
-    for(let i=0; i<3; i++) { document.getElementById(`cfg-dia-${i}`).value = semanaInfo.dias[i] || ''; }
-
-    draftEquipo = JSON.parse(JSON.stringify(equipoInfo.miembros || []));
-
-    // Selección actual: por id guardado, o por coincidencia de nombre (datos anteriores)
-    draftSel = semanaInfo.roles.map(r => [0, 1, 2].map(i => {
-        const savedId = r.ids && r.ids[i];
-        if (savedId && draftEquipo.some(m => m.id === savedId)) return savedId;
-        const name = (r.personas[i] || '').trim();
-        if (!name) return '';
-        const m = draftEquipo.find(m => m.nombre.trim().toLowerCase() === name.toLowerCase());
-        return m ? m.id : 'legacy:' + name;
-    }));
-
-    draftProblemas = JSON.parse(JSON.stringify(problemasInfo));
-    draftEventos = JSON.parse(JSON.stringify(semanaInfo.eventos || [])).sort((a, b) => (inicioEvento(a) || 0) - (inicioEvento(b) || 0));
-    cargarCumpleConfig();
-    renderEventosUI();
-    renderEquipoUI();
-    renderScheduleGrid();
-    renderProblemasUI();
-
-    document.getElementById('cfg-notas-container').innerHTML = '';
-    semanaInfo.notas.forEach((n, nIdx) => appendCfgNoteUI(n.texto, n.conIcono, nIdx));
-    actualizarEstadoCodigoInv();
-}
-
-// ---- Días de servicio y disponibilidad de cada miembro ----
-const DIAS_SERVICIO = [{ k: 'martes', l: 'Martes' }, { k: 'jueves', l: 'Jueves' }, { k: 'domingo', l: 'Domingo' }];
-const OTROS_DIAS = ['lunes', 'miercoles', 'viernes', 'sabado'];
-// Día de servicio de una columna de la programación según su nombre ("Martes 11", "Jueves"...).
-// Si la columna está vacía se usa el orden Martes, Jueves, Domingo; si es otro día de la semana, no se filtra.
-function diaDeColumna(dIdx) {
-    const el = document.getElementById(`cfg-dia-${dIdx}`);
-    const t = sinTildes(el ? el.value : '');
-    const d = DIAS_SERVICIO.find(x => t.includes(x.k));
-    if (d) return d;
-    if (OTROS_DIAS.some(x => t.includes(x))) return null;
-    return t.trim() ? null : (DIAS_SERVICIO[dIdx] || null);
-}
-// Miembros guardados antes de este cambio no tienen "dias": se consideran disponibles todos los días.
-const diasDe = (m) => Array.isArray(m.dias) ? m.dias : DIAS_SERVICIO.map(d => d.k);
-const disponible = (m, dIdx) => { const d = diaDeColumna(dIdx); return !d || diasDe(m).includes(d.k); };
-
-// ---- Cumpleaños (fecha "MM-DD" en cada miembro; semana de lunes a domingo, hora de Colombia) ----
-// (MESES ya está definido más abajo, en Aportes: 'Enero'…'Diciembre')
-const DIAS_MES = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-const cumpleValido = (c) => { const x = /^(\d{2})-(\d{2})$/.exec(c || ''); return !!x && +x[1] >= 1 && +x[1] <= 12 && +x[2] >= 1 && +x[2] <= DIAS_MES[+x[1] - 1]; };
-const cumpleDe = (m) => cumpleValido(m.cumple) ? { m: +m.cumple.slice(0, 2), d: +m.cumple.slice(3) } : { m: 0, d: 0 };
-const hoyColombia = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
-// Fechas "YYYY-MM-DD" con aritmética en UTC (sin problemas de horario)
-const aUTC = (f) => Date.UTC(+f.slice(0, 4), +f.slice(5, 7) - 1, +f.slice(8, 10));
-const deUTC = (ms) => new Date(ms).toISOString().slice(0, 10);
-const sumarDias = (f, n) => deUTC(aUTC(f) + n * 86400000);
-const lunesDe = (f) => sumarDias(f, -((new Date(aUTC(f)).getUTCDay() + 6) % 7));
-const fechaLarga = (f, op = { weekday: 'long', day: 'numeric', month: 'long' }) => new Intl.DateTimeFormat('es-CO', { timeZone: 'UTC', ...op }).format(new Date(aUTC(f)));
-// Quiénes cumplen años entre el lunes "desde" y el domingo siguiente. El 29 de febrero se celebra el 28 en años no bisiestos.
-// Se incluyen también los miembros inactivos: siguen siendo parte del grupo.
-function cumpleanosDeSemana(desde, miembros, dias = 7) {
-    const out = [];
-    for (let i = 0; i < dias; i++) {
-        const f = sumarDias(desde, i), md = f.slice(5), anio = +f.slice(0, 4);
-        const bisiesto = (anio % 4 === 0 && anio % 100 !== 0) || anio % 400 === 0;
-        miembros.forEach(m => {
-            if (!String(m.nombre || '').trim() || !cumpleValido(m.cumple)) return;
-            if (m.cumple === md || (!bisiesto && m.cumple === '02-29' && md === '02-28')) out.push({ id: m.id, nombre: m.nombre.trim(), fecha: f });
-        });
-    }
-    return out;
-}
-// Vista previa en Configurar (con los cambios de Equipo aún sin guardar)
-function pintarPreviaCumple() {
-    const box = document.getElementById('cfg-cumple-previa'); if (!box) return;
-    const lista = cumpleanosAMostrar(draftEquipo), hoy = hoyColombia();
-    const sinFecha = draftEquipo.filter(m => String(m.nombre || '').trim() && !cumpleValido(m.cumple)).length;
-    box.innerHTML = `<p class="text-xs font-bold text-slate-600 mb-1">${esc(textoSemanaCumple())}</p>`
-        + (lista.length
-            ? '<p class="text-xs font-bold text-pink-700 uppercase mb-1">Se muestra al equipo:</p><ul class="space-y-1">' + lista.map(c =>
-                `<li class="flex items-center gap-2 bg-pink-50 border border-pink-100 rounded-lg px-3 py-2 text-sm"><span>🎉</span><span class="flex-1"><strong>${esc(c.nombre)}</strong> — ${esc(fechaLarga(c.fecha))}${c.fecha === hoy ? ' <span class="text-[11px] font-extrabold uppercase bg-pink-600 text-white rounded-full px-2 py-0.5">¡Hoy!</span>' : ''}</span></li>`).join('') + '</ul>'
-            : '<p class="text-sm text-slate-500"><i class="fa-regular fa-calendar-xmark mr-1"></i>Nadie del equipo cumple años en esta semana.</p>')
-        + (sinFecha ? `<p class="text-xs text-amber-700 mt-2"><i class="fa-solid fa-circle-info mr-1"></i>${sinFecha} miembro(s) sin fecha de cumpleaños registrada (se agrega en Equipo).</p>` : '');
-}
-function cargarCumpleConfig() { pintarCumpleHoy(); }
-
-// ---- Felicitación de cumpleaños de HOY (automática a las 11:00 a. m.; también manual con el botón) ----
-const cumpleanerosHoy = () => cumpleanosDeSemana(hoyColombia(), draftEquipo, 1);
-function pintarCumpleHoy() {
-    const box = document.getElementById('cfg-cumple-hoy'); if (!box) return;
-    const hoy = cumpleanerosHoy();
-    pintarPreviaCumple();
-    if (!hoy.length) { box.innerHTML = ''; return; }
-    const nombres = joinEs(hoy.map(c => c.nombre));
-    box.innerHTML = `<div class="mb-4 rounded-xl bg-gradient-to-r from-pink-600 to-orange-500 text-white p-3 flex flex-col sm:flex-row sm:items-center gap-2">
-        <p class="flex-1 font-bold"><span class="text-xl mr-1">🎉</span>Hoy ${hoy.length > 1 ? 'cumplen' : 'cumple'} años: <span class="font-extrabold">${esc(nombres)}</span>
-        <span class="block text-xs font-semibold text-pink-100">La felicitación se envía sola a todo el equipo a las 11:00 a. m.${pushVapid ? ' Si quieres, envíala ahora.' : ''}</span></p>
-        ${pushVapid ? '<button type="button" id="cfg-cumple-felicitar" class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white text-pink-700 hover:bg-pink-50 font-extrabold text-sm"><i class="fa-solid fa-paper-plane"></i> Enviar felicitación ahora</button>' : ''}
-    </div>`;
-    const b = document.getElementById('cfg-cumple-felicitar');
-    if (b) b.addEventListener('click', () => felicitarAhora(hoy, b));
-}
-async function felicitarAhora(cumpleaneros, btn) {
-    const nombres = joinEs(cumpleaneros.map(c => c.nombre));
-    if (!confirm(`¿Enviar ahora a todo el equipo la felicitación de cumpleaños de ${nombres}?`)) return;
-    const u = auth && auth.currentUser;
-    if (!u) { showAlert('Sesión requerida', 'Inicia sesión como administrador para enviar notificaciones.', true); return; }
-    const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando…';
-    try {
-        const r = await fetch('/api/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await u.getIdToken() },
-            body: JSON.stringify({ tipo: 'cumple', miembros: cumpleaneros.map(c => ({ id: c.id, nombre: c.nombre })) })
-        });
-        const j = await r.json().catch(() => ({}));
-        if (r.ok) showAlert('🎂 Felicitación enviada', j.enviados ? `Se envió la felicitación de ${nombres} a ${j.enviados} dispositivo(s). Ya no se enviará otra vez automáticamente hoy.` : 'Aún no hay dispositivos con las notificaciones activadas.');
-        else showAlert('No se pudo enviar', j.error || ('Error ' + r.status), true);
-    } catch (e) { showAlert('No se pudo enviar', 'Sin conexión con el servidor. Revisa tu internet e inténtalo de nuevo.', true); }
-    finally { btn.disabled = false; btn.innerHTML = orig; }
-}
-
-// ---- Asignación automática ----
-// Reglas obligatorias: activo, con la habilidad del rol, disponible ese día, una sola vez por día y máximo 2 días por semana.
-// Regla preferente: quien sirvió 2 o más días la semana anterior, idealmente no repite 2 días esta semana.
-// Además se reparte de forma pareja. Se prueban muchas combinaciones al azar y se queda la mejor.
-// slots: [{ d }] · candidatos[i]: ids posibles para el slot i · previo: { id: días servidos la semana anterior }
-function calcularAsignacion(slots, candidatos, previo, intentos = 600, rnd = Math.random) {
-    const MAX_DIAS = 2;
-    const nD = Math.max(0, ...slots.map(x => x.d)) + 1;
-    let mejor = null;
-    for (let it = 0; it < intentos; it++) {
-        const orden = slots.map((_, i) => i).sort((a, b) => (candidatos[a].length - candidatos[b].length) || (rnd() - 0.5));
-        const sel = slots.map(() => '');
-        const usados = Array.from({ length: nD }, () => new Set());
-        const cuenta = {};
-        for (const i of orden) {
-            const d = slots[i].d;
-            const ops = candidatos[i].filter(id => !usados[d].has(id) && (cuenta[id] || 0) < MAX_DIAS);
-            if (!ops.length) continue;
-            let elegido = '', menor = Infinity;
-            for (const id of ops) {
-                const c = cuenta[id] || 0, p = previo[id] || 0;
-                const costo = c * 10 + (p >= 2 && c >= 1 ? 40 : 0) + p * 3 + rnd() * 8;
-                if (costo < menor) { menor = costo; elegido = id; }
-            }
-            sel[i] = elegido; usados[d].add(elegido); cuenta[elegido] = (cuenta[elegido] || 0) + 1;
-        }
-        const vacios = sel.filter(x => !x).length;
-        const excepciones = Object.keys(cuenta).filter(id => cuenta[id] >= 2 && (previo[id] || 0) >= 2);
-        const puntaje = vacios * 1000 + excepciones.length * 100
-            + Object.values(cuenta).reduce((t, c) => t + c * c, 0) * 5
-            + Object.keys(cuenta).reduce((t, id) => t + cuenta[id] * (previo[id] || 0), 0);
-        if (!mejor || puntaje < mejor.puntaje) mejor = { sel, puntaje, vacios, excepciones, cuenta };
-    }
-    return mejor || { sel: [], vacios: 0, excepciones: [], cuenta: {}, puntaje: 0 };
-}
-// Días servidos por cada miembro en una semana guardada ({ id: número de días })
-function diasServidos(semana, miembros) {
-    const porDia = {};
-    ((semana && semana.roles) || []).forEach(r => (r.personas || []).forEach((nombre, d) => {
-        let id = r.ids && r.ids[d];
-        if (!id && String(nombre || '').trim()) { const m = miembros.find(x => x.nombre.trim().toLowerCase() === String(nombre).trim().toLowerCase()); id = m && m.id; }
-        if (id) (porDia[id] = porDia[id] || new Set()).add(d);
-    }));
-    return Object.fromEntries(Object.entries(porDia).map(([id, set]) => [id, set.size]));
-}
-window.asignarAutomaticamente = () => {
-    const hayAlgo = draftSel.some(row => row.some(Boolean));
-    if (hayAlgo && !confirm('Se reemplazarán los participantes que ya están en la programación. ¿Continuar?')) return;
-    // Semana anterior: si cambiaste el título, es la que está guardada; si no, la copia guardada de la semana previa.
-    const guardada = dbRaw.semana || semanaInfo || {};
-    const titulo = document.getElementById('cfg-titulo').value.trim();
-    const esNueva = titulo && titulo !== String(guardada.titulo || '').trim();
-    const anterior = esNueva ? guardada : (guardada.anterior || null);
-    const previo = anterior ? diasServidos(anterior, draftEquipo) : {};
-
-    const slots = [], candidatos = [];
-    semanaInfo.roles.forEach((r, rIdx) => [0, 1, 2].forEach(d => {
-        slots.push({ r: rIdx, d });
-        candidatos.push(draftEquipo.filter(m => m.nombre.trim() && m.activo && m.skills.includes(r.rol) && disponible(m, d)).map(m => m.id));
-    }));
-    const res = calcularAsignacion(slots, candidatos, previo);
-    slots.forEach((x, i) => { draftSel[x.r][x.d] = res.sel[i] || ''; });
-    renderScheduleGrid();
-
-    const nombre = (id) => (draftEquipo.find(m => m.id === id) || {}).nombre || id;
-    const diaN = (d) => document.getElementById(`cfg-dia-${d}`).value.trim() || ('Día ' + (d + 1));
-    let msg = `Se llenaron ${slots.length - res.vacios} de ${slots.length} puestos.`;
-    if (res.vacios) {
-        const faltan = slots.map((x, i) => res.sel[i] ? null : `${semanaInfo.roles[x.r].rol} – ${diaN(x.d)}`).filter(Boolean);
-        msg += `\n\n⚠ Sin nadie disponible: ${faltan.join(', ')}. Revisa las habilidades y los días de cada miembro en Equipo, o asígnalo a mano.`;
-    }
-    if (res.excepciones.length) msg += `\n\n⚠ Por disponibilidad, repiten 2 días como la semana anterior: ${res.excepciones.map(nombre).join(', ')}.`;
-    msg += anterior
-        ? `\n\nSemana anterior usada para comparar: «${String(anterior.titulo || 'sin título').trim()}».`
-        : '\n\nNo hay una semana anterior registrada para comparar. Consejo: cambia primero el título a la nueva semana y luego usa este botón.';
-    msg += '\n\nRevisa y ajusta lo que necesites; nada se guarda hasta que toques «Guardar Cambios».';
-    showAlert(res.vacios ? 'Programación llenada (incompleta)' : 'Programación llenada', msg, !!res.vacios);
-};
-
-// ---- Listas desplegables de la programación ----
-function optionsFor(rIdx, dIdx) {
-    const role = semanaInfo.roles[rIdx].rol;
-    const current = draftSel[rIdx][dIdx];
-    // Miembros ya asignados en OTRO rol ese mismo día
-    const taken = new Set(draftSel.filter((_, ri) => ri !== rIdx).map(row => row[dIdx]).filter(Boolean));
-    let html = `<option value="">— Vacío —</option>`;
-    let hasCurrent = current === '';
-    draftEquipo
-        .filter(m => m.nombre.trim() && m.activo && m.skills.includes(role) && disponible(m, dIdx) && !taken.has(m.id))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-        .forEach(m => {
-            if (m.id === current) hasCurrent = true;
-            html += `<option value="${esc(m.id)}" ${m.id === current ? 'selected' : ''}>${esc(m.nombre)}</option>`;
-        });
-    if (!hasCurrent) {
-        // Mantener visible la selección actual aunque ya no cumpla (no se pierde sin avisar)
-        let label;
-        if (current.startsWith('legacy:')) label = current.slice(7) + ' (no registrado en el equipo)';
-        else {
-            const m = draftEquipo.find(x => x.id === current);
-            label = m ? m.nombre + (!m.activo ? ' (inactivo)' : !m.skills.includes(role) ? ' (sin habilidad de ' + role + ')'
-                : !disponible(m, dIdx) ? ' (no puede servir el ' + diaDeColumna(dIdx).l.toLowerCase() + ')' : ' (ya asignado en otro rol)') : '';
-        }
-        if (label) html += `<option value="${esc(current)}" selected>⚠ ${esc(label)}</option>`;
-    }
-    return html;
-}
-
-function renderScheduleGrid() {
-    const tbody = document.getElementById('cfg-roles-body');
-    tbody.innerHTML = '';
-    semanaInfo.roles.forEach((r, rIdx) => {
-        const tr = document.createElement('tr');
-        let cells = `<td class="py-2 font-semibold text-slate-700 whitespace-nowrap"><i class="fa-solid ${r.icono} text-slate-400 mr-2 w-4"></i> ${esc(r.rol)}</td>`;
-        for (let i = 0; i < 3; i++) {
-            cells += `<td class="py-2 px-1"><select data-r="${rIdx}" data-d="${i}" class="cfg-select w-full border border-slate-300 bg-white p-1.5 rounded text-sm focus:ring-1 focus:ring-orange-500 outline-none">${optionsFor(rIdx, i)}</select></td>`;
-        }
-        tr.innerHTML = cells;
-        tbody.appendChild(tr);
-    });
-
-    // Vista móvil: una tarjeta por día con un selector por rol, apilados en vertical
-    const cards = document.getElementById('cfg-roles-cards');
-    let mhtml = '';
-    for (let i = 0; i < 3; i++) {
-        const dayVal = document.getElementById(`cfg-dia-${i}`).value;
-        mhtml += `<div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
-            <div class="bg-orange-100 px-3 py-2 flex items-center gap-2">
-                <i class="fa-regular fa-calendar text-orange-600"></i>
-                <input type="text" data-d="${i}" value="${esc(dayVal)}" placeholder="Día ${i + 1}" class="cfg-dia-m flex-1 min-w-0 border border-orange-200 bg-white p-2 rounded text-base font-bold text-orange-800 outline-none focus:ring-2 focus:ring-orange-500">
-            </div>
-            <div class="p-3 space-y-3">`;
-        semanaInfo.roles.forEach((r, rIdx) => {
-            mhtml += `<div>
-                <label class="block text-xs font-bold text-slate-500 uppercase mb-1"><i class="fa-solid ${r.icono} text-slate-400 mr-1"></i> ${esc(r.rol)}</label>
-                <select data-r="${rIdx}" data-d="${i}" class="cfg-select w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none">${optionsFor(rIdx, i)}</select>
-            </div>`;
-        });
-        mhtml += `</div></div>`;
-    }
-    cards.innerHTML = mhtml;
-
-    document.querySelectorAll('#admin-pane-prog .cfg-select').forEach(sel => sel.addEventListener('change', () => {
-        draftSel[+sel.dataset.r][+sel.dataset.d] = sel.value;
-        renderScheduleGrid();
-    }));
-}
-
-// Mantener sincronizados los nombres de día entre la vista PC (encabezado de tabla) y la vista móvil
-document.getElementById('cfg-roles-cards').addEventListener('input', e => {
-    if (e.target.classList.contains('cfg-dia-m')) document.getElementById(`cfg-dia-${e.target.dataset.d}`).value = e.target.value;
-});
-// Al terminar de escribir el nombre de un día se recalculan las listas (según quién puede servir ese día)
-document.getElementById('cfg-roles-cards').addEventListener('change', e => { if (e.target.classList.contains('cfg-dia-m')) renderScheduleGrid(); });
-[0, 1, 2].forEach(i => document.getElementById(`cfg-dia-${i}`).addEventListener('change', () => renderScheduleGrid()));
-[0, 1, 2].forEach(i => document.getElementById(`cfg-dia-${i}`).addEventListener('input', e => {
-    const m = document.querySelector(`.cfg-dia-m[data-d="${i}"]`);
-    if (m) m.value = e.target.value;
-}));
-
-// ---- Sección Equipo ----
-function renderEquipoUI() {
-    const cont = document.getElementById('cfg-equipo-container');
-    document.getElementById('cfg-equipo-empty').classList.toggle('hidden', draftEquipo.length > 0);
-    cont.innerHTML = draftEquipo.map((m, idx) => `
-        <div class="rounded-xl border ${m.activo ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-100 opacity-75'} p-3" data-m="${idx}">
-            <div class="flex flex-wrap items-center gap-3">
-                <input type="text" value="${esc(m.nombre)}" placeholder="Nombre del miembro" class="m-name flex-1 min-w-[180px] border border-slate-300 p-2 rounded text-sm font-semibold focus:ring-1 focus:ring-orange-500 outline-none">
-                <label class="flex items-center gap-2 text-sm font-bold ${m.activo ? 'text-emerald-700' : 'text-slate-500'} cursor-pointer">
-                    <input type="checkbox" class="m-active w-4 h-4 accent-emerald-600" ${m.activo ? 'checked' : ''}> ${m.activo ? 'Activo' : 'Inactivo'}
-                </label>
-                <button class="m-del text-red-400 hover:text-red-600 p-2" title="Eliminar miembro"><i class="fa-solid fa-trash"></i></button>
-            </div>
-            <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3">
-                <span class="text-xs font-bold text-slate-500 uppercase self-center">Habilidades:</span>
-                ${roleNames().map(rn => `<label class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-skill w-4 h-4 accent-orange-500" value="${esc(rn)}" ${m.skills.includes(rn) ? 'checked' : ''}> ${esc(rn)}</label>`).join('')}
-            </div>
-            <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2">
-                <span class="text-xs font-bold text-slate-500 uppercase self-center">Puede servir:</span>
-                ${DIAS_SERVICIO.map(d => `<label class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-dia w-4 h-4 accent-sky-600" value="${d.k}" ${diasDe(m).includes(d.k) ? 'checked' : ''}> ${d.l}</label>`).join('')}
-                ${diasDe(m).length === 0 ? '<span class="text-xs font-bold text-amber-600 self-center"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No aparecerá en ningún día</span>' : ''}
-            </div>
-            <div class="flex flex-wrap items-center gap-2 mt-2">
-                <span class="text-xs font-bold text-slate-500 uppercase">🎂 Cumpleaños:</span>
-                <select class="m-cumple-dia border border-slate-300 bg-white p-1.5 rounded text-sm" aria-label="Día de cumpleaños"><option value="">Día</option>${Array.from({ length: 31 }, (_, i) => i + 1).map(d => `<option value="${d}" ${cumpleDe(m).d === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
-                <select class="m-cumple-mes border border-slate-300 bg-white p-1.5 rounded text-sm" aria-label="Mes de cumpleaños"><option value="">Mes</option>${MESES.map((n, i) => `<option value="${i + 1}" ${cumpleDe(m).m === i + 1 ? 'selected' : ''}>${n}</option>`).join('')}</select>
-                ${m.cumple ? '<button type="button" class="m-cumple-quitar text-xs font-bold text-slate-400 hover:text-red-500" title="Quitar cumpleaños"><i class="fa-solid fa-xmark"></i> Quitar</button>' : ''}
-                ${cumpleanosDeSemana(hoyColombia(), [m], 1).length ? `<span class="text-[11px] font-extrabold uppercase bg-pink-600 text-white rounded-full px-2 py-0.5">🎉 ¡Hoy!</span>${pushVapid ? '<button type="button" class="m-felicitar text-xs font-bold px-2.5 py-1 rounded-lg bg-pink-50 border border-pink-200 text-pink-700 hover:bg-pink-100"><i class="fa-solid fa-paper-plane mr-1"></i>Felicitar ahora</button>' : ''}` : ''}
-            </div>
-        </div>`).join('');
-
-    cont.querySelectorAll('[data-m]').forEach(card => {
-        const idx = +card.dataset.m, m = draftEquipo[idx];
-        card.querySelector('.m-name').addEventListener('input', e => { m.nombre = e.target.value; renderScheduleGrid(); });
-        card.querySelector('.m-active').addEventListener('change', e => { m.activo = e.target.checked; renderEquipoUI(); renderScheduleGrid(); });
-        card.querySelectorAll('.m-skill').forEach(cb => cb.addEventListener('change', () => {
-            m.skills = [...card.querySelectorAll('.m-skill')].filter(x => x.checked).map(x => x.value);
-            renderScheduleGrid();
-        }));
-        card.querySelectorAll('.m-dia').forEach(cb => cb.addEventListener('change', () => {
-            m.dias = [...card.querySelectorAll('.m-dia')].filter(x => x.checked).map(x => x.value);
-            renderEquipoUI(); renderScheduleGrid();
-        }));
-        const cDia = card.querySelector('.m-cumple-dia'), cMes = card.querySelector('.m-cumple-mes');
-        const cambioCumple = () => {
-            const d = +cDia.value, mm = +cMes.value;
-            if (d && mm && d > DIAS_MES[mm - 1]) { cDia.value = String(DIAS_MES[mm - 1]); }
-            const dd = +cDia.value;
-            const esHoy = () => cumpleanosDeSemana(hoyColombia(), [m], 1).length > 0;
-            const antes = [!!m.cumple, esHoy()].join();
-            m.cumple = dd && mm ? `${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}` : '';
-            // Solo se redibuja si cambia algo visible (botón Quitar o etiqueta ¡Hoy!), para no perder un mes elegido sin día
-            if (antes !== [!!m.cumple, esHoy()].join()) renderEquipoUI();
-            pintarCumpleHoy();
-        };
-        cDia.addEventListener('change', cambioCumple); cMes.addEventListener('change', cambioCumple);
-        const cQuitar = card.querySelector('.m-cumple-quitar');
-        if (cQuitar) cQuitar.addEventListener('click', () => { m.cumple = ''; renderEquipoUI(); pintarCumpleHoy(); });
-        const cFel = card.querySelector('.m-felicitar');
-        if (cFel) cFel.addEventListener('click', () => felicitarAhora([{ id: m.id, nombre: m.nombre.trim() }], cFel));
-        card.querySelector('.m-del').addEventListener('click', () => {
-            if (!confirm('¿Eliminar a ' + (m.nombre || 'este miembro') + ' del equipo? También se quitará de la programación.')) return;
-            draftSel = draftSel.map(row => row.map(v => v === m.id ? '' : v));
-            draftEquipo.splice(idx, 1);
-            renderEquipoUI(); renderScheduleGrid();
-        });
-    });
-}
-
-// ---- Sección Problemas ----
-function renderProblemasUI() {
-    const cont = document.getElementById('cfg-problemas-container');
-    document.getElementById('cfg-problemas-empty').classList.toggle('hidden', draftProblemas.length > 0);
-    const ta = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none';
-    cont.innerHTML = draftProblemas.map((p, idx) => `
-        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2" data-p="${idx}">
-            <div class="flex items-start gap-2">
-                <div class="flex-1 min-w-0">
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Problema</label>
-                    <input type="text" value="${esc(p.problema)}" placeholder="Ej. No hay audio en YouTube" class="p-titulo ${ta} font-semibold bg-white">
-                </div>
-                <button class="p-del text-red-400 hover:text-red-600 p-2 mt-5" title="Eliminar problema"><i class="fa-solid fa-trash"></i></button>
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Posibles causas</label>
-                <textarea rows="3" class="p-causas ${ta} bg-white">${esc(p.causas)}</textarea>
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Qué revisar</label>
-                <textarea rows="4" class="p-revisar ${ta} bg-white">${esc(p.revisar)}</textarea>
-            </div>
-        </div>`).join('');
-
-    cont.querySelectorAll('[data-p]').forEach(card => {
-        const idx = +card.dataset.p, p = draftProblemas[idx];
-        card.querySelector('.p-titulo').addEventListener('input', e => { p.problema = e.target.value; });
-        card.querySelector('.p-causas').addEventListener('input', e => { p.causas = e.target.value; });
-        card.querySelector('.p-revisar').addEventListener('input', e => { p.revisar = e.target.value; });
-        card.querySelector('.p-del').addEventListener('click', () => {
-            if (!confirm('¿Eliminar «' + (p.problema || 'este problema') + '» de la lista?')) return;
-            draftProblemas.splice(idx, 1);
-            renderProblemasUI();
-        });
-    });
-}
-
-window.addEvento = () => {
-    draftEventos.push({ id: 'e' + Date.now().toString(36) + Math.floor(Math.random() * 1000), titulo: '', fecha: '', hora: '', descripcion: '' });
-    renderEventosUI();
-    const inputs = document.querySelectorAll('#cfg-eventos-container .ev-titulo');
-    if (inputs.length) { const last = inputs[inputs.length - 1]; last.focus(); last.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-};
-function renderEventosUI() {
-    const cont = document.getElementById('cfg-eventos-container');
-    document.getElementById('cfg-eventos-empty').classList.toggle('hidden', draftEventos.length > 0);
-    const inp = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none bg-white';
-    cont.innerHTML = draftEventos.map((e, idx) => {
-        const t = inicioEvento(e), pasado = Number.isFinite(t) && t < Date.now();
-        return `
-        <div class="rounded-xl border ${pasado ? 'border-slate-200 bg-slate-100 opacity-70' : 'border-orange-200 bg-orange-50/50'} p-3 space-y-2" data-ev="${idx}">
-            <div class="flex items-start gap-2">
-                <div class="flex-1 min-w-0">
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Evento ${pasado ? '<span class="ml-1 normal-case text-slate-400">(ya pasó)</span>' : ''}</label>
-                    <input type="text" value="${esc(e.titulo)}" maxlength="80" placeholder="Ej. Reunión de oración del equipo" class="ev-titulo ${inp} font-semibold">
-                </div>
-                <button class="ev-del text-red-400 hover:text-red-600 p-2 mt-5" title="Eliminar evento"><i class="fa-solid fa-trash"></i></button>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Fecha</label><input type="date" value="${esc(e.fecha)}" class="ev-fecha ${inp}"></div>
-                <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Hora</label><input type="time" value="${esc(e.hora)}" class="ev-hora ${inp}"></div>
-            </div>
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Detalles (opcional)</label>
-                <textarea rows="2" maxlength="300" placeholder="Lugar, qué llevar, etc." class="ev-desc ${inp}">${esc(e.descripcion)}</textarea>
-            </div>
-            ${pushVapid && !pasado ? `<button type="button" class="ev-enviar w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border-2 border-orange-300 bg-white text-orange-700 hover:bg-orange-50 font-bold text-sm transition-colors"><i class="fa-solid fa-paper-plane"></i> Enviar notificación ahora</button>` : ''}
-        </div>`; }).join('');
-    cont.querySelectorAll('[data-ev]').forEach(card => {
-        const idx = +card.dataset.ev, e = draftEventos[idx];
-        card.querySelector('.ev-titulo').addEventListener('input', ev => { e.titulo = ev.target.value; });
-        card.querySelector('.ev-fecha').addEventListener('input', ev => { e.fecha = ev.target.value; });
-        card.querySelector('.ev-hora').addEventListener('input', ev => { e.hora = ev.target.value; });
-        card.querySelector('.ev-desc').addEventListener('input', ev => { e.descripcion = ev.target.value; });
-        const btnEnviar = card.querySelector('.ev-enviar');
-        if (btnEnviar) btnEnviar.addEventListener('click', () => enviarAvisoEvento(e, btnEnviar));
-        card.querySelector('.ev-del').addEventListener('click', () => {
-            if (!confirm('¿Eliminar el evento «' + (e.titulo || 'sin nombre') + '»?')) return;
-            draftEventos.splice(idx, 1);
-            renderEventosUI();
-        });
-    });
-}
-
-function appendCfgNoteUI(texto, conIcono, idx) {
-    const container = document.getElementById('cfg-notas-container');
-    const div = document.createElement('div');
-    div.className = "flex items-start gap-3 bg-slate-100 p-3 rounded border border-slate-200 cfg-note-row";
-    div.innerHTML = `<div class="flex flex-col gap-1 items-center justify-center mt-1"><label class="text-[10px] font-bold text-slate-500 uppercase">Ícono</label><input type="checkbox" class="cfg-note-icon w-4 h-4 accent-orange-500" ${conIcono ? 'checked' : ''}></div><textarea class="cfg-note-text w-full flex-grow border border-slate-300 p-2 rounded text-sm min-h-[60px] outline-none focus:ring-1 focus:ring-orange-500">${esc(texto)}</textarea><button onclick="this.parentElement.remove()" class="text-red-400 hover:text-red-600 p-2"><i class="fa-solid fa-trash"></i></button>`;
-    container.appendChild(div);
-}
-
-async function saveConfig() {
-    // --- Validar equipo ---
-    const nombres = draftEquipo.map(m => m.nombre.trim());
-    if (nombres.some(n => !n)) { window.adminTab('equipo'); showAlert('Falta un nombre', 'Hay miembros del equipo sin nombre. Escríbelo o elimina la fila.', true); return; }
-    const lower = nombres.map(n => n.toLowerCase());
-    const dup = lower.find((n, i) => lower.indexOf(n) !== i);
-    if (dup) { window.adminTab('equipo'); showAlert('Nombre repetido', 'Hay dos miembros con el mismo nombre. Diferéncialos (por ejemplo, con el apellido).', true); return; }
-
-    const validRoles = roleNames();
-    const miembros = draftEquipo.map(m => ({
-        id: m.id, nombre: m.nombre.trim(), activo: !!m.activo, skills: m.skills.filter(s => validRoles.includes(s)),
-        dias: DIAS_SERVICIO.map(d => d.k).filter(k => diasDe(m).includes(k)),
-        cumple: cumpleValido(m.cumple) ? m.cumple : ''
-    }));
-    const nameOf = (id) => (miembros.find(m => m.id === id) || {}).nombre || '';
-
-    // --- Armar programación ---
-    const nuevaSemana = {
-        titulo: document.getElementById('cfg-titulo').value,
-        dias: [0, 1, 2].map(i => document.getElementById(`cfg-dia-${i}`).value),
-        roles: semanaInfo.roles.map((r, rIdx) => ({
-            rol: r.rol, icono: r.icono,
-            personas: draftSel[rIdx].map(v => v.startsWith('legacy:') ? v.slice(7) : (v ? nameOf(v) : '')),
-            ids: draftSel[rIdx].map(v => (v && !v.startsWith('legacy:')) ? v : '')
-        })),
-        notas: []
-    };
-    document.querySelectorAll('.cfg-note-row').forEach(row => {
-        const texto = row.querySelector('.cfg-note-text').value.trim();
-        if(texto) nuevaSemana.notas.push({ conIcono: row.querySelector('.cfg-note-icon').checked, texto });
-    });
-    // --- Problemas: se descartan filas totalmente vacías ---
-    const problemas = draftProblemas
-        .map(p => ({ id: p.id, problema: (p.problema || '').trim(), causas: (p.causas || '').trim(), revisar: (p.revisar || '').trim() }))
-        .filter(p => p.problema || p.causas || p.revisar);
-    if (problemas.some(p => !p.problema)) { window.adminTab('problemas'); showAlert('Falta el título de un problema', 'Hay un problema sin título. Escríbelo o elimina esa tarjeta.', true); return; }
-
-    // --- Eventos: se descartan filas vacías y los que pasaron hace más de 30 días ---
-    const eventos = draftEventos
-        .map(e => ({ id: e.id, titulo: (e.titulo || '').trim(), fecha: e.fecha || '', hora: e.hora || '', descripcion: (e.descripcion || '').trim() }))
-        .filter(e => e.titulo || e.fecha || e.hora || e.descripcion);
-    const evMal = eventos.find(e => !e.titulo || !Number.isFinite(inicioEvento(e)));
-    if (evMal) { window.adminTab('eventos'); showAlert('Falta información de un evento', 'Cada evento necesita nombre, fecha y hora' + (evMal.titulo ? ' (revisa «' + evMal.titulo + '»)' : '') + '. Complétalo o elimínalo.', true); return; }
-    nuevaSemana.eventos = eventos
-        .filter(e => inicioEvento(e) > Date.now() - 30 * 24 * 3600 * 1000)
-        .sort((a, b) => inicioEvento(a) - inicioEvento(b));
-
+// ================= CONFIGURAR: GUARDAR =================
+// La ventana de Configuración es un componente de Vue (src/configurar/). Ella valida y arma los datos;
+// aquí se guardan en la nube (o en el dispositivo si no hay base de datos). Devuelve true si se debe cerrar la ventana.
+async function guardarConfig({ nuevaSemana, miembros, problemas, notificar }) {
     // Al empezar una semana nueva (cambia el título) se guarda una copia de la semana que se reemplaza,
     // para que la asignación automática pueda compararse con ella.
-    const semGuardada = dbRaw.semana || semanaInfo || {};
+    const semGuardada = estado.dbRaw.semana || estado.semana || {};
     if (String(nuevaSemana.titulo || '').trim() !== String(semGuardada.titulo || '').trim() && Array.isArray(semGuardada.roles)) {
         nuevaSemana.anterior = { titulo: semGuardada.titulo || '', dias: semGuardada.dias || [], roles: semGuardada.roles.map(r => ({ rol: r.rol, personas: r.personas || [], ids: r.ids || [] })) };
     } else if (semGuardada.anterior) nuevaSemana.anterior = semGuardada.anterior;
 
     // Los problemas se guardan junto con el equipo (mismo documento), así no hace falta cambiar las reglas de Firestore
-    const nuevoEquipo = { miembros, problemas };
-
     const saveLocal = () => {
         localStorage.setItem(STORAGE_KEY_SEMANA, JSON.stringify(nuevaSemana));
         localStorage.setItem(STORAGE_KEY_EQUIPO, JSON.stringify({ miembros }));
@@ -1737,17 +1166,17 @@ async function saveConfig() {
     };
 
     const usaDb = !!(db && auth);
-    const prevS = dbRaw.semana || {};
+    const prevS = estado.dbRaw.semana || {};
     const cambioSemana = stable({ titulo: prevS.titulo, dias: prevS.dias, roles: prevS.roles, notas: prevS.notas })
         !== stable({ titulo: nuevaSemana.titulo, dias: nuevaSemana.dias, roles: nuevaSemana.roles, notas: nuevaSemana.notas });   // los eventos tienen sus propios recordatorios
-    const avisar = cambioSemana && !!pushVapid && !!(document.getElementById('cfg-notificar') || {}).checked;
+    const avisar = cambioSemana && !!pushVapid && !!notificar;
     const cambioProblemas = stable(problemas) !== (adminBaseline && adminBaseline.problemas);
     if (usaDb) {
-        if (!currentUser || !adminBaseline) { showAlert('Sesión requerida', 'Inicia sesión como administrador y abre Configurar de nuevo para guardar.', true); return; }
+        if (!currentUser || !adminBaseline) { showAlert('Sesión requerida', 'Inicia sesión como administrador y abre Configurar de nuevo para guardar.', true); return false; }
         if (await hayVersionNueva()) {
             showAlert('Hay una versión nueva de la app', 'Para no borrar datos con una copia desactualizada, la app se va a recargar ahora. Tus cambios de esta ventana NO se guardaron: vuelve a abrir Configurar y haz los cambios de nuevo.', true);
             setTimeout(() => location.reload(), 4000);
-            return;
+            return false;
         }
         try {
             const refS = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'semana');
@@ -1761,26 +1190,26 @@ async function saveConfig() {
                 const actuales = new Map(((curE && curE.miembros) || []).map(x => [x.id, x]));
                 const dataE = { miembros: miembros.map(m => ({ ...(actuales.get(m.id) || {}), ...m })) };
                 if (cambioProblemas) dataE.problemas = problemas;   // la lista de problemas solo se toca si la editaste
-                tx.set(refS, nuevaSemana, { merge: true });
+                tx.set(refS, JSON.parse(JSON.stringify(nuevaSemana)), { merge: true });   // copia simple (sin el envoltorio reactivo)
                 tx.set(refE, dataE, { merge: true });
             });
             showAlert('¡Configuración Guardada!', 'Guardado en la nube. Se actualizará para todo el equipo en vivo.');
             if (avisar) notificarProgramacion(nuevaSemana.titulo);
         } catch (e) {
             console.error(e);
-            if (e && e.conflicto) { showAlert('Los datos cambiaron', 'Alguien modificó la programación o el equipo mientras tenías esta ventana abierta. No se guardó nada para no pisar sus cambios. Cierra, vuelve a abrir Configurar y repite tus cambios.', true); return; }
-            if (e && e.code === 'permission-denied') { showAlert('Sin permiso para guardar', 'Tu sesión no tiene permiso de escritura. Verifica que iniciaste sesión con la cuenta de administrador y que las reglas de Firestore incluyan tu correo.', true); return; }
+            if (e && e.conflicto) { showAlert('Los datos cambiaron', 'Alguien modificó la programación o el equipo mientras tenías esta ventana abierta. No se guardó nada para no pisar sus cambios. Cierra, vuelve a abrir Configurar y repite tus cambios.', true); return false; }
+            if (e && e.code === 'permission-denied') { showAlert('Sin permiso para guardar', 'Tu sesión no tiene permiso de escritura. Verifica que iniciaste sesión con la cuenta de administrador y que las reglas de Firestore incluyan tu correo.', true); return false; }
             showAlert('No se pudo guardar', 'No hay conexión con la base de datos. No se guardó nada. Revisa tu internet e inténtalo de nuevo.', true);
-            return;
+            return false;
         }
     } else {
         saveLocal();
         showAlert('Guardado Local', 'Sin base de datos, los cambios solo se guardaron en tu dispositivo.', true);
     }
-    semanaInfo = nuevaSemana; equipoInfo = { miembros }; if (!usaDb || cambioProblemas) problemasInfo = problemas;
-    window.closeAdminModal();
+    estado.semana = nuevaSemana; estado.equipo = { miembros }; if (!usaDb || cambioProblemas) estado.problemas = problemas;
     renderWeekly();
     renderProblemas();
+    return true;
 }
 
 
@@ -1842,8 +1271,8 @@ function handleGesture() {
 // ================= PROBLEMAS (render + buscador) =================
 function renderProblemas() {
     const body = document.getElementById('problem-rows');
-    body.innerHTML = problemasInfo.map(p => `<tr><td data-label="Problema"><strong>${esc(p.problema)}</strong></td><td data-label="Posibles causas">${esc(p.causas)}</td><td data-label="Qué revisar">${esc(p.revisar)}</td></tr>`).join('');
-    document.getElementById('problem-none').classList.toggle('hidden', problemasInfo.length > 0);
+    body.innerHTML = estado.problemas.map(p => `<tr><td data-label="Problema"><strong>${esc(p.problema)}</strong></td><td data-label="Posibles causas">${esc(p.causas)}</td><td data-label="Qué revisar">${esc(p.revisar)}</td></tr>`).join('');
+    document.getElementById('problem-none').classList.toggle('hidden', estado.problemas.length > 0);
     document.getElementById('problem-empty').classList.add('hidden');
     filterProblemas();
 }
@@ -1855,7 +1284,7 @@ function filterProblemas() {
         tr.style.display = show ? '' : 'none';
         if (show) visibles++;
     });
-    document.getElementById('problem-empty').classList.toggle('hidden', visibles > 0 || problemasInfo.length === 0);
+    document.getElementById('problem-empty').classList.toggle('hidden', visibles > 0 || estado.problemas.length === 0);
 }
 document.getElementById('problem-search').addEventListener('input', filterProblemas);
 renderProblemas();
@@ -2047,33 +1476,8 @@ function handleResetQuiz() { document.getElementById('quiz-results').classList.a
 showLastQuiz();
 
 // ================= INVENTARIO: código del grupo (Configurar → Equipo) =================
-// La sección Inventario es un componente de Vue (src/inventario/). Aquí solo queda el código del grupo de Configurar.
+// La sección Inventario es un componente de Vue (src/inventario/); el código del grupo está en Configurar (src/configurar/).
 const esAdminInv = () => !!(currentUser || (auth && auth.currentUser));
-async function conBoton(btn, fn) {
-    const orig = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i>Un momento…';
-    try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = orig; }
-}
-
-async function actualizarEstadoCodigoInv() {
-    const p = document.getElementById('cfg-inv-codigo-estado'); if (!p) return;
-    if (!esAdminInv()) { p.textContent = ''; return; }
-    p.className = 'text-xs font-bold text-slate-500 mb-2'; p.textContent = 'Consultando…';
-    try {
-        const r = await apiInventario('estado', { dispositivoId: pushIdGuardado() }, true);
-        p.className = 'text-xs font-bold mb-2 ' + (r.codigoDefinido ? 'text-emerald-700' : 'text-amber-700');
-        p.innerHTML = r.codigoDefinido ? '<i class="fa-solid fa-circle-check mr-1"></i>Hay un código definido.' : '<i class="fa-solid fa-triangle-exclamation mr-1"></i>Aún no hay código: los miembros no pueden reportar hasta que lo definas.';
-    } catch (e) { p.className = 'text-xs font-bold text-slate-400 mb-2'; p.textContent = 'No se pudo consultar el código (' + e.message + ')'; }
-}
-window.guardarCodigoInventario = async () => {
-    const codigo = document.getElementById('cfg-inv-codigo').value.trim();
-    if (!/^[A-Za-z0-9]{4,12}$/.test(codigo)) { showAlert('Código no válido', 'El código debe tener entre 4 y 12 letras o números, sin espacios.', true); return; }
-    try {
-        await conBoton(document.getElementById('cfg-inv-codigo-btn'), () => apiInventario('cambiarCodigo', { codigo }, true));
-        document.getElementById('cfg-inv-codigo').value = '';
-        actualizarEstadoCodigoInv();
-        showAlert('Código guardado', `El nuevo código para reportar novedades es «${codigo}». Compártelo con el grupo; el anterior deja de funcionar.`);
-    } catch (e) { showAlert('No se pudo guardar el código', e.message, true); }
-};
 
 // ================= NOTIFICACIONES PUSH =================
 // Cada persona activa los avisos desde el botón de la campana. Su dispositivo queda registrado en Firebase
@@ -2113,7 +1517,6 @@ async function pushRegistrar() {
 function pintarBotonNotif() {
     estado.pushCambio++;
     const b = document.getElementById('notif-btn'); if (!b) return;
-    const w = document.getElementById('cfg-notificar-wrap'); if (w) w.style.display = pushVapid ? 'flex' : 'none';
     const visible = !!pushVapid && !!db && (pushSoportado() || (esIOS && !esInstalada()));
     b.style.display = visible ? '' : 'none';
     const on = pushActivo();
@@ -2174,33 +1577,6 @@ async function notificarProgramacion(titulo) {
         else extra('⚠️ No se pudo enviar el aviso: ' + (j.error || ('error ' + r.status)));
     } catch (e) { console.warn('Aviso no enviado', e); extra('⚠️ No se pudo enviar el aviso (sin conexión con el servidor).'); }
 }
-// Aviso manual de un evento (botón "Enviar notificación ahora" en Configurar → Eventos)
-async function enviarAvisoEvento(e, btn) {
-    const ev = { id: e.id, titulo: (e.titulo || '').trim(), fecha: e.fecha || '', hora: e.hora || '', descripcion: (e.descripcion || '').trim() };
-    const t = inicioEvento(ev);
-    if (!ev.titulo || !Number.isFinite(t)) { showAlert('Falta información', 'Para enviar la notificación, el evento necesita nombre, fecha y hora.', true); return; }
-    if (t <= Date.now()) { showAlert('Evento pasado', 'Este evento ya empezó o ya pasó; no se envía la notificación.', true); return; }
-    if (!confirm('¿Enviar ahora una notificación del evento «' + ev.titulo + '» a todo el equipo?')) return;
-    const u = auth && auth.currentUser;
-    if (!u) { showAlert('Sesión requerida', 'Inicia sesión como administrador para enviar notificaciones.', true); return; }
-    const original = btn.innerHTML;
-    btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando…';
-    try {
-        const r = await fetch('/api/notify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await u.getIdToken() },
-            body: JSON.stringify({ tipo: 'evento', evento: ev })
-        });
-        const j = await r.json().catch(() => ({}));
-        const guardado = (semanaInfo.eventos || []).some(x => x.id === ev.id && stable({ titulo: x.titulo, fecha: x.fecha, hora: x.hora, descripcion: x.descripcion || '' }) === stable({ titulo: ev.titulo, fecha: ev.fecha, hora: ev.hora, descripcion: ev.descripcion }));
-        const nota = guardado ? '' : '\n\nRecuerda tocar «Guardar Cambios» para que el equipo también vea el evento en la app.';
-        if (r.ok) showAlert('Notificación enviada', (j.enviados ? `🔔 Se envió el aviso de «${ev.titulo}» a ${j.enviados} dispositivo(s).` : '🔔 Aún no hay dispositivos con las notificaciones activadas.') + nota);
-        else showAlert('No se pudo enviar', j.error || ('Error ' + r.status), true);
-    } catch (err) {
-        showAlert('No se pudo enviar', 'Sin conexión con el servidor. Revisa tu internet e inténtalo de nuevo.', true);
-    } finally { btn.disabled = false; btn.innerHTML = original; }
-}
-
 // Respaldo de los recordatorios automáticos: cada vez que alguien abre la app (como mucho cada 5 minutos por
 // dispositivo) se pide al servidor que envíe los recordatorios pendientes. Es seguro: nunca se envían dos veces.
 const REVISION_KEY = 'recordatorios_ultima_revision';
@@ -2272,9 +1648,11 @@ Object.assign(puente, {
         document.getElementById('admin-email-input').focus();
     },
     cerrarSesion: () => window.logoutAdmin(),
-    miembros: () => equipoInfo.miembros || [],
+    miembros: () => estado.equipo.miembros || [],
     pushActivo: () => pushActivo(),
     pushIdGuardado: () => pushIdGuardado(),
-    activarNotificaciones: () => window.toggleNotificaciones()
+    activarNotificaciones: () => window.toggleNotificaciones(),
+    guardarConfig
 });
 montarInventario();
+montarConfigurar();

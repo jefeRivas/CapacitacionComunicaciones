@@ -1,0 +1,524 @@
+<!-- Ventana de Configuración del administrador: programación de la semana, equipo, problemas y eventos.
+     Trabaja sobre una copia (borrador) de los datos; nada se guarda hasta tocar «Guardar Cambios». -->
+<script setup>
+import { ref, reactive, computed, nextTick } from 'vue';
+import { estado, puente } from '../estado.js';
+import { haySesion } from '../firebase.js';
+import { showAlert } from '../ui/alerta.js';
+import { joinEs } from '../util/texto.js';
+import { MESES, hoyColombia, fechaLarga } from '../util/fechas.js';
+import { DIAS_MES, cumpleValido, cumpleDe, cumpleanosDeSemana, cumpleanosAMostrar, textoSemanaCumple } from '../programacion/cumpleanos.js';
+import { DIAS_SERVICIO, diaDeColumna, diasDe, disponibleEn } from '../programacion/dias.js';
+import { inicioEvento } from '../programacion/eventos.js';
+import { calcularAsignacion, diasServidos } from '../programacion/asignacion.js';
+import { apiInventario } from '../inventario/api.js';
+import { felicitarAhora, enviarAvisoEvento } from './avisos.js';
+import { panelConfig } from './panel.js';
+
+const modal = ref(null);
+const tab = ref('prog');
+const TABS = [
+    { n: 'prog', i: 'fa-regular fa-calendar-days', t: 'Programación', base: '' },
+    { n: 'equipo', i: 'fa-solid fa-users', t: 'Equipo', base: ' hover:text-orange-600' },
+    { n: 'problemas', i: 'fa-solid fa-screwdriver-wrench', t: 'Problemas', base: ' hover:text-orange-600' },
+    { n: 'eventos', i: 'fa-solid fa-calendar-check', t: 'Eventos', base: ' hover:text-orange-600' }
+];
+
+// ---- Borrador (se llena al abrir) ----
+const titulo = ref('');
+const dias = reactive(['', '', '']);            // nombres de los días tal como se escriben
+const diasAplicados = reactive(['', '', '']);   // los mismos, ya confirmados (al terminar de escribir): filtran las listas
+const roles = ref([]);                          // roles de la programación (rol, icono)
+const equipo = ref([]);                         // copia editable de los miembros
+const sel = ref([]);                            // sel[rol][día] = '' | idMiembro | 'legacy:Nombre'
+const problemas = ref([]);
+const eventos = ref([]);
+const notas = ref([]);                          // [{ k, texto, conIcono }]
+const notificar = ref(true);
+const ocupado = reactive({});                   // botones con una acción en curso
+const codigo = ref('');
+const codigoEstado = ref(null);                 // { cls, i, texto }
+let nLlave = 0;
+const llave = () => ++nLlave;
+const nuevoId = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 1000);
+const copia = (v) => JSON.parse(JSON.stringify(v));
+const admin = computed(() => haySesion(estado.usuario));
+const roleNames = () => roles.value.map(r => r.rol);
+const conDiaUI = (m) => { const c = cumpleDe(m); m.uiDia = c.d ? String(c.d) : ''; m.uiMes = c.m ? String(c.m) : ''; return m; };
+
+function cargar() {
+    const s = estado.semana;
+    titulo.value = s.titulo;
+    for (let i = 0; i < 3; i++) { dias[i] = s.dias[i] || ''; diasAplicados[i] = dias[i]; }
+    roles.value = s.roles.map(r => ({ rol: r.rol, icono: r.icono }));
+    const miembros = copia(estado.equipo.miembros || []).map(conDiaUI);
+    equipo.value = miembros;
+    // Selección actual: por id guardado, o por coincidencia de nombre (datos anteriores)
+    sel.value = s.roles.map(r => [0, 1, 2].map(i => {
+        const savedId = r.ids && r.ids[i];
+        if (savedId && miembros.some(m => m.id === savedId)) return savedId;
+        const name = (r.personas[i] || '').trim();
+        if (!name) return '';
+        const m = miembros.find(m => m.nombre.trim().toLowerCase() === name.toLowerCase());
+        return m ? m.id : 'legacy:' + name;
+    }));
+    problemas.value = copia(estado.problemas);
+    eventos.value = copia(s.eventos || []).sort((a, b) => (inicioEvento(a) || 0) - (inicioEvento(b) || 0));
+    notas.value = (s.notas || []).map(n => ({ k: llave(), texto: n.texto, conIcono: n.conIcono }));
+    consultarCodigo();
+}
+
+// ---- Abrir / cerrar / pestañas ----
+function abrir() {
+    cargar(); tab.value = 'prog';
+    modal.value.classList.add('open'); document.body.classList.add('overflow-hidden');
+}
+function cerrar() { modal.value.classList.remove('open'); document.body.classList.remove('overflow-hidden'); }
+Object.assign(panelConfig, { abrir, cerrar, pestana: (t) => { tab.value = t; } });
+const claseTab = (t) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-orange-500 text-orange-600' : 'border-transparent text-slate-500'}`;
+
+// ---- Días de servicio ----
+const diaCol = (d) => diaDeColumna(diasAplicados[d], d);
+const disponible = (m, d) => disponibleEn(m, diaCol(d));
+const escribirDia = (i, v) => { dias[i] = v; };
+const aplicarDias = () => { for (let i = 0; i < 3; i++) diasAplicados[i] = dias[i]; };
+
+// ---- Listas desplegables de la programación ----
+function opciones(rIdx, dIdx) {
+    const role = roles.value[rIdx].rol;
+    const current = sel.value[rIdx][dIdx];
+    // Miembros ya asignados en OTRO rol ese mismo día
+    const taken = new Set(sel.value.filter((_, ri) => ri !== rIdx).map(row => row[dIdx]).filter(Boolean));
+    const ops = [{ v: '', t: '— Vacío —', s: current === '' }];
+    let hasCurrent = current === '';
+    equipo.value
+        .filter(m => m.nombre.trim() && m.activo && m.skills.includes(role) && disponible(m, dIdx) && !taken.has(m.id))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+        .forEach(m => { if (m.id === current) hasCurrent = true; ops.push({ v: m.id, t: m.nombre, s: m.id === current }); });
+    if (!hasCurrent) {
+        // Mantener visible la selección actual aunque ya no cumpla (no se pierde sin avisar)
+        let label;
+        if (current.startsWith('legacy:')) label = current.slice(7) + ' (no registrado en el equipo)';
+        else {
+            const m = equipo.value.find(x => x.id === current);
+            label = m ? m.nombre + (!m.activo ? ' (inactivo)' : !m.skills.includes(role) ? ' (sin habilidad de ' + role + ')'
+                : !disponible(m, dIdx) ? ' (no puede servir el ' + diaCol(dIdx).l.toLowerCase() + ')' : ' (ya asignado en otro rol)') : '';
+        }
+        if (label) ops.push({ v: current, t: '⚠ ' + label, s: true });
+    }
+    return ops;
+}
+const elegir = (r, d, v) => { sel.value[r][d] = v; };
+
+// ---- Asignación automática ----
+function asignarAutomaticamente() {
+    const hayAlgo = sel.value.some(row => row.some(Boolean));
+    if (hayAlgo && !confirm('Se reemplazarán los participantes que ya están en la programación. ¿Continuar?')) return;
+    // Semana anterior: si cambiaste el título, es la que está guardada; si no, la copia guardada de la semana previa.
+    const guardada = estado.dbRaw.semana || estado.semana || {};
+    const tit = titulo.value.trim();
+    const esNueva = tit && tit !== String(guardada.titulo || '').trim();
+    const anterior = esNueva ? guardada : (guardada.anterior || null);
+    const previo = anterior ? diasServidos(anterior, equipo.value) : {};
+
+    const slots = [], candidatos = [];
+    roles.value.forEach((r, rIdx) => [0, 1, 2].forEach(d => {
+        slots.push({ r: rIdx, d });
+        candidatos.push(equipo.value.filter(m => m.nombre.trim() && m.activo && m.skills.includes(r.rol) && disponible(m, d)).map(m => m.id));
+    }));
+    const res = calcularAsignacion(slots, candidatos, previo);
+    slots.forEach((x, i) => { sel.value[x.r][x.d] = res.sel[i] || ''; });
+
+    const nombre = (id) => (equipo.value.find(m => m.id === id) || {}).nombre || id;
+    const diaN = (d) => dias[d].trim() || ('Día ' + (d + 1));
+    let msg = `Se llenaron ${slots.length - res.vacios} de ${slots.length} puestos.`;
+    if (res.vacios) {
+        const faltan = slots.map((x, i) => res.sel[i] ? null : `${roles.value[x.r].rol} – ${diaN(x.d)}`).filter(Boolean);
+        msg += `\n\n⚠ Sin nadie disponible: ${faltan.join(', ')}. Revisa las habilidades y los días de cada miembro en Equipo, o asígnalo a mano.`;
+    }
+    if (res.excepciones.length) msg += `\n\n⚠ Por disponibilidad, repiten 2 días como la semana anterior: ${res.excepciones.map(nombre).join(', ')}.`;
+    msg += anterior
+        ? `\n\nSemana anterior usada para comparar: «${String(anterior.titulo || 'sin título').trim()}».`
+        : '\n\nNo hay una semana anterior registrada para comparar. Consejo: cambia primero el título a la nueva semana y luego usa este botón.';
+    msg += '\n\nRevisa y ajusta lo que necesites; nada se guarda hasta que toques «Guardar Cambios».';
+    showAlert(res.vacios ? 'Programación llenada (incompleta)' : 'Programación llenada', msg, !!res.vacios);
+}
+
+// ---- Cumpleaños (con los cambios de Equipo aún sin guardar) ----
+const cumpleHoy = computed(() => cumpleanosDeSemana(hoyColombia(), equipo.value, 1));
+const previa = computed(() => cumpleanosAMostrar(equipo.value));
+const sinFecha = computed(() => equipo.value.filter(m => String(m.nombre || '').trim() && !cumpleValido(m.cumple)).length);
+const esHoy = (m) => cumpleanosDeSemana(hoyColombia(), [m], 1).length > 0;
+function cambioCumple(m) {
+    const d = +m.uiDia, mm = +m.uiMes;
+    if (d && mm && d > DIAS_MES[mm - 1]) m.uiDia = String(DIAS_MES[mm - 1]);
+    const dd = +m.uiDia;
+    m.cumple = dd && mm ? `${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}` : '';
+}
+const quitarCumple = (m) => { m.cumple = ''; m.uiDia = ''; m.uiMes = ''; };
+const enCurso = (k) => !!ocupado[k];
+const marcar = (k) => () => { ocupado[k] = true; return () => { delete ocupado[k]; }; };
+const felicitarHoy = () => felicitarAhora(cumpleHoy.value, marcar('cumpleHoy'));
+const felicitarMiembro = (m) => felicitarAhora([{ id: m.id, nombre: m.nombre.trim() }], marcar('fel:' + m.id));
+
+// ---- Equipo ----
+async function enfocarUltimo(selector) {
+    await nextTick();
+    const inputs = modal.value.querySelectorAll(selector);
+    if (inputs.length) { const last = inputs[inputs.length - 1]; last.focus(); last.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+function addMember() {
+    equipo.value.push({ id: nuevoId('m'), nombre: '', activo: true, skills: [], dias: DIAS_SERVICIO.map(d => d.k), uiDia: '', uiMes: '' });
+    enfocarUltimo('#cfg-equipo-container input[type=text]');
+}
+function cambiarSkill(m, rn, on) { m.skills = roleNames().filter(x => x === rn ? on : m.skills.includes(x)); }
+function cambiarDia(m, k, on) { const ds = diasDe(m); m.dias = DIAS_SERVICIO.map(d => d.k).filter(x => x === k ? on : ds.includes(x)); }
+function quitarMiembro(idx) {
+    const m = equipo.value[idx];
+    if (!confirm('¿Eliminar a ' + (m.nombre || 'este miembro') + ' del equipo? También se quitará de la programación.')) return;
+    sel.value = sel.value.map(row => row.map(v => v === m.id ? '' : v));
+    equipo.value.splice(idx, 1);
+}
+
+// ---- Problemas ----
+const TA = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none';
+function addProblema() {
+    problemas.value.push({ id: nuevoId('p'), problema: '', causas: '', revisar: '' });
+    enfocarUltimo('#cfg-problemas-container .p-titulo');
+}
+function quitarProblema(idx) {
+    if (!confirm('¿Eliminar «' + (problemas.value[idx].problema || 'este problema') + '» de la lista?')) return;
+    problemas.value.splice(idx, 1);
+}
+
+// ---- Eventos ----
+const INP = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none bg-white';
+const pasado = (e) => { const t = inicioEvento(e); return Number.isFinite(t) && t < Date.now(); };
+function addEvento() {
+    eventos.value.push({ id: nuevoId('e'), titulo: '', fecha: '', hora: '', descripcion: '' });
+    enfocarUltimo('#cfg-eventos-container .ev-titulo');
+}
+function quitarEvento(idx) {
+    if (!confirm('¿Eliminar el evento «' + (eventos.value[idx].titulo || 'sin nombre') + '»?')) return;
+    eventos.value.splice(idx, 1);
+}
+const avisarEvento = (e) => enviarAvisoEvento(e, marcar('ev:' + e.id));
+
+// ---- Notas ----
+const addCfgNote = () => notas.value.push({ k: llave(), texto: '', conIcono: true });
+const quitarNota = (n) => { notas.value = notas.value.filter(x => x !== n); };
+
+// ---- Código del grupo para reportar novedades del inventario ----
+async function consultarCodigo() {
+    if (!admin.value) { codigoEstado.value = null; return; }
+    codigoEstado.value = { cls: 'text-slate-500', texto: 'Consultando…' };
+    try {
+        const r = await apiInventario('estado', { dispositivoId: puente.pushIdGuardado() }, true);
+        codigoEstado.value = r.codigoDefinido
+            ? { cls: 'text-emerald-700', i: 'fa-circle-check', texto: 'Hay un código definido.' }
+            : { cls: 'text-amber-700', i: 'fa-triangle-exclamation', texto: 'Aún no hay código: los miembros no pueden reportar hasta que lo definas.' };
+    } catch (e) { codigoEstado.value = { cls: 'text-slate-400', texto: 'No se pudo consultar el código (' + e.message + ')' }; }
+}
+async function guardarCodigo() {
+    const c = codigo.value.trim();
+    if (!/^[A-Za-z0-9]{4,12}$/.test(c)) { showAlert('Código no válido', 'El código debe tener entre 4 y 12 letras o números, sin espacios.', true); return; }
+    const fin = marcar('codigo')();
+    try {
+        await apiInventario('cambiarCodigo', { codigo: c }, true);
+        fin();
+        codigo.value = '';
+        consultarCodigo();
+        showAlert('Código guardado', `El nuevo código para reportar novedades es «${c}». Compártelo con el grupo; el anterior deja de funcionar.`);
+    } catch (e) { fin(); showAlert('No se pudo guardar el código', e.message, true); }
+}
+
+// ---- Guardar ----
+async function guardar() {
+    // --- Validar equipo ---
+    const nombres = equipo.value.map(m => m.nombre.trim());
+    if (nombres.some(n => !n)) { tab.value = 'equipo'; showAlert('Falta un nombre', 'Hay miembros del equipo sin nombre. Escríbelo o elimina la fila.', true); return; }
+    const lower = nombres.map(n => n.toLowerCase());
+    const dup = lower.find((n, i) => lower.indexOf(n) !== i);
+    if (dup) { tab.value = 'equipo'; showAlert('Nombre repetido', 'Hay dos miembros con el mismo nombre. Diferéncialos (por ejemplo, con el apellido).', true); return; }
+
+    const validRoles = roleNames();
+    const miembros = equipo.value.map(m => ({
+        id: m.id, nombre: m.nombre.trim(), activo: !!m.activo, skills: m.skills.filter(s => validRoles.includes(s)),
+        dias: DIAS_SERVICIO.map(d => d.k).filter(k => diasDe(m).includes(k)),
+        cumple: cumpleValido(m.cumple) ? m.cumple : ''
+    }));
+    const nameOf = (id) => (miembros.find(m => m.id === id) || {}).nombre || '';
+
+    // --- Armar programación ---
+    const nuevaSemana = {
+        titulo: titulo.value,
+        dias: [0, 1, 2].map(i => dias[i]),
+        roles: roles.value.map((r, rIdx) => ({
+            rol: r.rol, icono: r.icono,
+            personas: sel.value[rIdx].map(v => v.startsWith('legacy:') ? v.slice(7) : (v ? nameOf(v) : '')),
+            ids: sel.value[rIdx].map(v => (v && !v.startsWith('legacy:')) ? v : '')
+        })),
+        notas: notas.value.map(n => ({ conIcono: !!n.conIcono, texto: String(n.texto || '').trim() })).filter(n => n.texto)
+    };
+    // --- Problemas: se descartan filas totalmente vacías ---
+    const listaProblemas = problemas.value
+        .map(p => ({ id: p.id, problema: (p.problema || '').trim(), causas: (p.causas || '').trim(), revisar: (p.revisar || '').trim() }))
+        .filter(p => p.problema || p.causas || p.revisar);
+    if (listaProblemas.some(p => !p.problema)) { tab.value = 'problemas'; showAlert('Falta el título de un problema', 'Hay un problema sin título. Escríbelo o elimina esa tarjeta.', true); return; }
+
+    // --- Eventos: se descartan filas vacías y los que pasaron hace más de 30 días ---
+    const lista = eventos.value
+        .map(e => ({ id: e.id, titulo: (e.titulo || '').trim(), fecha: e.fecha || '', hora: e.hora || '', descripcion: (e.descripcion || '').trim() }))
+        .filter(e => e.titulo || e.fecha || e.hora || e.descripcion);
+    const evMal = lista.find(e => !e.titulo || !Number.isFinite(inicioEvento(e)));
+    if (evMal) { tab.value = 'eventos'; showAlert('Falta información de un evento', 'Cada evento necesita nombre, fecha y hora' + (evMal.titulo ? ' (revisa «' + evMal.titulo + '»)' : '') + '. Complétalo o elimínalo.', true); return; }
+    nuevaSemana.eventos = lista
+        .filter(e => inicioEvento(e) > Date.now() - 30 * 24 * 3600 * 1000)
+        .sort((a, b) => inicioEvento(a) - inicioEvento(b));
+
+    if (await puente.guardarConfig({ nuevaSemana, miembros, problemas: listaProblemas, notificar: notificar.value })) cerrar();
+}
+</script>
+
+<template>
+    <div id="admin-modal" ref="modal" class="modal-overlay fixed inset-0 z-[110] items-center justify-center p-3 sm:p-6 bg-slate-900/80" role="dialog" @click.self="cerrar">
+        <div class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95vh] flex flex-col border border-orange-200">
+            <div class="bg-slate-800 text-white px-6 py-4 rounded-t-2xl flex justify-between items-center">
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-gear text-orange-400 mr-2"></i> Configuración</h2>
+                <div class="flex items-center gap-4">
+                    <button id="admin-logout-btn" :class="['text-xs sm:text-sm font-bold text-slate-300 hover:text-white underline', { hidden: !estado.usuario }]" @click="puente.cerrarSesion()"><i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar sesión</button>
+                    <button class="text-slate-300 hover:text-white transition-colors text-xl" @click="cerrar"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+
+            <!-- Pestañas internas -->
+            <div class="flex border-b border-slate-200 bg-white px-1 sm:px-4">
+                <button v-for="t in TABS" :id="'admin-tab-' + t.n" :key="t.n" :class="claseTab(t)" @click="tab = t.n"><i :class="`${t.i} block sm:inline mb-0.5 sm:mb-0 sm:mr-1`"></i> {{ t.t }}</button>
+            </div>
+
+            <div class="p-6 overflow-y-auto flex-grow space-y-6 bg-slate-50">
+              <div id="admin-pane-prog" :class="['space-y-6', { hidden: tab !== 'prog' }]">
+                <!-- Título -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <label class="block font-bold text-slate-700 mb-1">Título / Rango de Fechas</label>
+                    <input id="cfg-titulo" v-model="titulo" type="text" class="w-full border border-slate-300 p-2 rounded focus:ring-2 focus:ring-orange-500 outline-none">
+                </div>
+
+                <!-- Cumpleaños de la semana -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-pink-200">
+                    <div id="cfg-cumple-hoy">
+                        <div v-if="cumpleHoy.length" class="mb-4 rounded-xl bg-gradient-to-r from-pink-600 to-orange-500 text-white p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                            <p class="flex-1 font-bold"><span class="text-xl mr-1">🎉</span>Hoy {{ cumpleHoy.length > 1 ? 'cumplen' : 'cumple' }} años: <span class="font-extrabold">{{ joinEs(cumpleHoy.map(c => c.nombre)) }}</span>
+                                <span class="block text-xs font-semibold text-pink-100">La felicitación se envía sola a todo el equipo a las 11:00 a. m.{{ estado.pushVapid ? ' Si quieres, envíala ahora.' : '' }}</span></p>
+                            <button v-if="estado.pushVapid" id="cfg-cumple-felicitar" type="button" :disabled="enCurso('cumpleHoy')" class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white text-pink-700 hover:bg-pink-50 font-extrabold text-sm" @click="felicitarHoy">
+                                <template v-if="enCurso('cumpleHoy')"><i class="fa-solid fa-spinner fa-spin"></i> Enviando…</template>
+                                <template v-else><i class="fa-solid fa-paper-plane"></i> Enviar felicitación ahora</template>
+                            </button>
+                        </div>
+                    </div>
+                    <h3 class="font-bold text-slate-700 mb-1">🎂 Cumpleaños de la semana <span class="text-xs font-bold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5 align-middle">Automático</span></h3>
+                    <p class="text-xs text-slate-500 mb-3">No hay que hacer nada: la ventana de programación muestra sola, antes de la programación, quién del equipo (activos e inactivos) cumple años en la semana, de lunes a domingo. Los <strong>domingos</strong> ya muestra la semana que empieza al día siguiente (y a quien cumpla ese domingo). Las fechas se registran en <strong>Equipo</strong>.</p>
+                    <div id="cfg-cumple-previa">
+                        <p class="text-xs font-bold text-slate-600 mb-1">{{ textoSemanaCumple() }}</p>
+                        <template v-if="previa.length">
+                            <p class="text-xs font-bold text-pink-700 uppercase mb-1">Se muestra al equipo:</p>
+                            <ul class="space-y-1">
+                                <li v-for="c in previa" :key="c.id + c.fecha" class="flex items-center gap-2 bg-pink-50 border border-pink-100 rounded-lg px-3 py-2 text-sm"><span>🎉</span><span class="flex-1"><strong>{{ c.nombre }}</strong> — {{ fechaLarga(c.fecha) }}<template v-if="c.fecha === hoyColombia()">{{ ' ' }}<span class="text-[11px] font-extrabold uppercase bg-pink-600 text-white rounded-full px-2 py-0.5">¡Hoy!</span></template></span></li>
+                            </ul>
+                        </template>
+                        <p v-else class="text-sm text-slate-500"><i class="fa-regular fa-calendar-xmark mr-1"></i>Nadie del equipo cumple años en esta semana.</p>
+                        <p v-if="sinFecha" class="text-xs text-amber-700 mt-2"><i class="fa-solid fa-circle-info mr-1"></i>{{ sinFecha }} miembro(s) sin fecha de cumpleaños registrada (se agrega en Equipo).</p>
+                    </div>
+                </div>
+
+                <!-- Días y Participantes -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+                    <h3 class="font-bold text-slate-700 mb-1">Participantes por Día y Rol</h3>
+                    <p class="text-xs text-slate-500 mb-3">Cada lista muestra solo a los miembros <strong>activos</strong> que tengan esa habilidad, que <strong>puedan servir ese día</strong> (se marca en Equipo) y que no estén asignados en otro rol el mismo día. Si no hay nadie, deja la opción vacía.</p>
+                    <div class="flex flex-wrap items-center gap-2 mb-4">
+                        <button type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-sm transition-colors" @click="asignarAutomaticamente"><i class="fa-solid fa-wand-magic-sparkles"></i> Asignar automáticamente</button>
+                        <span class="text-xs text-slate-500">Llena la semana según disponibilidad. Después puedes ajustar lo que quieras antes de guardar.</span>
+                    </div>
+                    <div class="hidden sm:block">
+                    <table class="w-full min-w-[600px] text-sm">
+                        <thead>
+                            <tr>
+                                <th class="w-1/4">Roles \ Días ➡️</th>
+                                <th v-for="i in [0, 1, 2]" :key="i"><input :id="'cfg-dia-' + i" type="text" :value="dias[i]" class="w-full border border-slate-300 p-1.5 rounded text-center font-bold" :placeholder="'Día ' + (i + 1)" @input="escribirDia(i, $event.target.value)" @change="aplicarDias"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="cfg-roles-body">
+                            <tr v-for="(r, rIdx) in roles" :key="rIdx">
+                                <td class="py-2 font-semibold text-slate-700 whitespace-nowrap"><i :class="`fa-solid ${r.icono} text-slate-400 mr-2 w-4`"></i> {{ r.rol }}</td>
+                                <td v-for="i in [0, 1, 2]" :key="i" class="py-2 px-1"><select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-1.5 rounded text-sm focus:ring-1 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, $event.target.value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    </div>
+                    <!-- Vista móvil: una tarjeta por día, con los roles apilados en vertical -->
+                    <div id="cfg-roles-cards" class="sm:hidden space-y-4">
+                        <div v-for="i in [0, 1, 2]" :key="i" class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                            <div class="bg-orange-100 px-3 py-2 flex items-center gap-2">
+                                <i class="fa-regular fa-calendar text-orange-600"></i>
+                                <input type="text" :data-d="i" :value="dias[i]" :placeholder="'Día ' + (i + 1)" class="cfg-dia-m flex-1 min-w-0 border border-orange-200 bg-white p-2 rounded text-base font-bold text-orange-800 outline-none focus:ring-2 focus:ring-orange-500" @input="escribirDia(i, $event.target.value)" @change="aplicarDias">
+                            </div>
+                            <div class="p-3 space-y-3">
+                                <div v-for="(r, rIdx) in roles" :key="rIdx">
+                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1"><i :class="`fa-solid ${r.icono} text-slate-400 mr-1`"></i> {{ r.rol }}</label>
+                                    <select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, $event.target.value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notas -->
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-bold text-slate-700">Tener en cuenta (Notas)</h3>
+                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addCfgNote"><i class="fa-solid fa-plus mr-1"></i> Agregar Nota</button>
+                    </div>
+                    <div id="cfg-notas-container" class="space-y-3">
+                        <div v-for="n in notas" :key="n.k" class="flex items-start gap-3 bg-slate-100 p-3 rounded border border-slate-200 cfg-note-row"><div class="flex flex-col gap-1 items-center justify-center mt-1"><label class="text-[10px] font-bold text-slate-500 uppercase">Ícono</label><input v-model="n.conIcono" type="checkbox" class="cfg-note-icon w-4 h-4 accent-orange-500"></div><textarea v-model="n.texto" class="cfg-note-text w-full flex-grow border border-slate-300 p-2 rounded text-sm min-h-[60px] outline-none focus:ring-1 focus:ring-orange-500"></textarea><button class="text-red-400 hover:text-red-600 p-2" @click="quitarNota(n)"><i class="fa-solid fa-trash"></i></button></div>
+                    </div>
+                </div>
+              </div>
+
+              <!-- Pestaña Equipo -->
+              <div id="admin-pane-equipo" :class="['space-y-4', { hidden: tab !== 'equipo' }]">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+                        <h3 class="font-bold text-slate-700">Miembros del equipo</h3>
+                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addMember"><i class="fa-solid fa-user-plus mr-1"></i> Agregar miembro</button>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">Marca las habilidades de cada persona, los días que puede servir (martes, jueves, domingo) y si está activa. Los miembros inactivos no aparecen en las listas de la programación.</p>
+                    <div id="cfg-equipo-container" class="space-y-3">
+                        <div v-for="(m, idx) in equipo" :key="m.id" :class="`rounded-xl border ${m.activo ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-100 opacity-75'} p-3`" :data-m="idx">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <input v-model="m.nombre" type="text" placeholder="Nombre del miembro" class="m-name flex-1 min-w-[180px] border border-slate-300 p-2 rounded text-sm font-semibold focus:ring-1 focus:ring-orange-500 outline-none">
+                                <label :class="`flex items-center gap-2 text-sm font-bold ${m.activo ? 'text-emerald-700' : 'text-slate-500'} cursor-pointer`">
+                                    <input v-model="m.activo" type="checkbox" class="m-active w-4 h-4 accent-emerald-600"> {{ m.activo ? 'Activo' : 'Inactivo' }}
+                                </label>
+                                <button class="m-del text-red-400 hover:text-red-600 p-2" title="Eliminar miembro" @click="quitarMiembro(idx)"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                            <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3">
+                                <span class="text-xs font-bold text-slate-500 uppercase self-center">Habilidades:</span>
+                                <label v-for="rn in roleNames()" :key="rn" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-skill w-4 h-4 accent-orange-500" :value="rn" :checked="m.skills.includes(rn)" @change="cambiarSkill(m, rn, $event.target.checked)"> {{ rn }}</label>
+                            </div>
+                            <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2">
+                                <span class="text-xs font-bold text-slate-500 uppercase self-center">Puede servir:</span>
+                                <label v-for="d in DIAS_SERVICIO" :key="d.k" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-dia w-4 h-4 accent-sky-600" :value="d.k" :checked="diasDe(m).includes(d.k)" @change="cambiarDia(m, d.k, $event.target.checked)"> {{ d.l }}</label>
+                                <span v-if="diasDe(m).length === 0" class="text-xs font-bold text-amber-600 self-center"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No aparecerá en ningún día</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 mt-2">
+                                <span class="text-xs font-bold text-slate-500 uppercase">🎂 Cumpleaños:</span>
+                                <select v-model="m.uiDia" class="m-cumple-dia border border-slate-300 bg-white p-1.5 rounded text-sm" aria-label="Día de cumpleaños" @change="cambioCumple(m)"><option value="">Día</option><option v-for="d in 31" :key="d" :value="String(d)">{{ d }}</option></select>
+                                <select v-model="m.uiMes" class="m-cumple-mes border border-slate-300 bg-white p-1.5 rounded text-sm" aria-label="Mes de cumpleaños" @change="cambioCumple(m)"><option value="">Mes</option><option v-for="(n, i) in MESES" :key="i" :value="String(i + 1)">{{ n }}</option></select>
+                                <button v-if="m.cumple" type="button" class="m-cumple-quitar text-xs font-bold text-slate-400 hover:text-red-500" title="Quitar cumpleaños" @click="quitarCumple(m)"><i class="fa-solid fa-xmark"></i> Quitar</button>
+                                <template v-if="esHoy(m)">
+                                    <span class="text-[11px] font-extrabold uppercase bg-pink-600 text-white rounded-full px-2 py-0.5">🎉 ¡Hoy!</span>
+                                    <button v-if="estado.pushVapid" type="button" :disabled="enCurso('fel:' + m.id)" class="m-felicitar text-xs font-bold px-2.5 py-1 rounded-lg bg-pink-50 border border-pink-200 text-pink-700 hover:bg-pink-100" @click="felicitarMiembro(m)">
+                                        <template v-if="enCurso('fel:' + m.id)"><i class="fa-solid fa-spinner fa-spin"></i> Enviando…</template>
+                                        <template v-else><i class="fa-solid fa-paper-plane mr-1"></i>Felicitar ahora</template>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                    <p id="cfg-equipo-empty" :class="['text-sm text-slate-500 text-center py-4', { hidden: equipo.length > 0 }]">Aún no hay miembros. Agrega el primero.</p>
+                    <!-- Solo móvil: botón al final de la lista para no tener que subir -->
+                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="addMember"><i class="fa-solid fa-user-plus mr-2"></i> Agregar miembro</button>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <h3 class="font-bold text-slate-700 mb-1"><i class="fa-solid fa-key text-orange-500 mr-1"></i> Código para reportar novedades del inventario</h3>
+                    <p class="text-xs text-slate-500 mb-2">Los miembros lo escriben al reportar una novedad de un equipo. Compártelo con el grupo (por ejemplo, por WhatsApp). Por seguridad no se muestra el código actual: escribe uno nuevo para cambiarlo. Se guarda al instante, sin necesidad de «Guardar Cambios».</p>
+                    <p id="cfg-inv-codigo-estado" :class="`text-xs font-bold ${codigoEstado ? codigoEstado.cls : 'text-slate-500'} mb-2`"><template v-if="codigoEstado"><i v-if="codigoEstado.i" :class="`fa-solid ${codigoEstado.i} mr-1`"></i>{{ codigoEstado.texto }}</template></p>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input id="cfg-inv-codigo" v-model="codigo" maxlength="12" autocomplete="off" placeholder="Nuevo código (4 a 12 letras o números)" class="flex-1 border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none">
+                        <button id="cfg-inv-codigo-btn" type="button" :disabled="enCurso('codigo')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm" @click="guardarCodigo">
+                            <template v-if="enCurso('codigo')"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Un momento…</template>
+                            <template v-else><i class="fa-solid fa-floppy-disk mr-1"></i> Guardar código</template>
+                        </button>
+                    </div>
+                </div>
+              </div>
+
+              <!-- Pestaña Eventos -->
+              <div id="admin-pane-eventos" :class="['space-y-4', { hidden: tab !== 'eventos' }]">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+                        <h3 class="font-bold text-slate-700">Eventos</h3>
+                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addEvento"><i class="fa-solid fa-plus mr-1"></i> Agregar evento</button>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">Reuniones, tiempos de oración u otras actividades con fecha y hora (hora de Colombia). Se muestran al equipo después de la programación y quienes tengan los avisos activados reciben una notificación <strong>24 horas antes</strong> y otra <strong>1 hora antes</strong>. Los eventos pasados se ocultan solos.</p>
+                    <div id="cfg-eventos-container" class="space-y-3">
+                        <div v-for="(e, idx) in eventos" :key="e.id" :class="`rounded-xl border ${pasado(e) ? 'border-slate-200 bg-slate-100 opacity-70' : 'border-orange-200 bg-orange-50/50'} p-3 space-y-2`" :data-ev="idx">
+                            <div class="flex items-start gap-2">
+                                <div class="flex-1 min-w-0">
+                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Evento <span v-if="pasado(e)" class="ml-1 normal-case text-slate-400">(ya pasó)</span></label>
+                                    <input v-model="e.titulo" type="text" maxlength="80" placeholder="Ej. Reunión de oración del equipo" :class="`ev-titulo ${INP} font-semibold`">
+                                </div>
+                                <button class="ev-del text-red-400 hover:text-red-600 p-2 mt-5" title="Eliminar evento" @click="quitarEvento(idx)"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Fecha</label><input v-model="e.fecha" type="date" :class="`ev-fecha ${INP}`"></div>
+                                <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Hora</label><input v-model="e.hora" type="time" :class="`ev-hora ${INP}`"></div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Detalles (opcional)</label>
+                                <textarea v-model="e.descripcion" rows="2" maxlength="300" placeholder="Lugar, qué llevar, etc." :class="`ev-desc ${INP}`"></textarea>
+                            </div>
+                            <button v-if="estado.pushVapid && !pasado(e)" type="button" :disabled="enCurso('ev:' + e.id)" class="ev-enviar w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border-2 border-orange-300 bg-white text-orange-700 hover:bg-orange-50 font-bold text-sm transition-colors" @click="avisarEvento(e)">
+                                <template v-if="enCurso('ev:' + e.id)"><i class="fa-solid fa-spinner fa-spin"></i> Enviando…</template>
+                                <template v-else><i class="fa-solid fa-paper-plane"></i> Enviar notificación ahora</template>
+                            </button>
+                        </div>
+                    </div>
+                    <p id="cfg-eventos-empty" :class="['text-sm text-slate-500 text-center py-4', { hidden: eventos.length > 0 }]">No hay eventos. Agrega el primero.</p>
+                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="addEvento"><i class="fa-solid fa-plus mr-2"></i> Agregar evento</button>
+                </div>
+              </div>
+
+              <!-- Pestaña Problemas -->
+              <div id="admin-pane-problemas" :class="['space-y-4', { hidden: tab !== 'problemas' }]">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+                        <h3 class="font-bold text-slate-700">Solución de problemas</h3>
+                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addProblema"><i class="fa-solid fa-plus mr-1"></i> Agregar problema</button>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-3">Edita el texto de cada problema, agrega nuevos o elimina los que ya no apliquen. Los cambios se ven en la pestaña «Problemas» después de guardar.</p>
+                    <div id="cfg-problemas-container" class="space-y-3">
+                        <div v-for="(p, idx) in problemas" :key="p.id || idx" class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2" :data-p="idx">
+                            <div class="flex items-start gap-2">
+                                <div class="flex-1 min-w-0">
+                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Problema</label>
+                                    <input v-model="p.problema" type="text" placeholder="Ej. No hay audio en YouTube" :class="`p-titulo ${TA} font-semibold bg-white`">
+                                </div>
+                                <button class="p-del text-red-400 hover:text-red-600 p-2 mt-5" title="Eliminar problema" @click="quitarProblema(idx)"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Posibles causas</label>
+                                <textarea v-model="p.causas" rows="3" :class="`p-causas ${TA} bg-white`"></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Qué revisar</label>
+                                <textarea v-model="p.revisar" rows="4" :class="`p-revisar ${TA} bg-white`"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <p id="cfg-problemas-empty" :class="['text-sm text-slate-500 text-center py-4', { hidden: problemas.length > 0 }]">Aún no hay problemas. Agrega el primero.</p>
+                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="addProblema"><i class="fa-solid fa-plus mr-2"></i> Agregar problema</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white border-t border-slate-200 px-6 py-4 rounded-b-2xl flex flex-wrap items-center justify-end gap-3">
+                <label id="cfg-notificar-wrap" class="mr-auto items-center gap-2 text-sm font-bold text-slate-600 cursor-pointer" :style="{ display: estado.pushVapid ? 'flex' : 'none' }">
+                    <input id="cfg-notificar" v-model="notificar" type="checkbox" class="w-4 h-4 accent-orange-600"> <i class="fa-regular fa-bell text-orange-500"></i> Avisar al equipo si cambia la programación
+                </label>
+                <button class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors" @click="cerrar">Cancelar</button>
+                <button class="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl transition-colors" @click="guardar"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar Cambios</button>
+            </div>
+        </div>
+    </div>
+</template>
