@@ -13,10 +13,11 @@ import { esc, joinEs } from './util/texto.js';
 import { normalizarInventario } from './inventario/datos.js';
 import { montarInventario } from './inventario/index.js';
 import { montarConfigurar, panelConfig } from './configurar/index.js';
+import { montarSemana, panelSemana } from './programacion/index.js';
 import { stable, normProblemas } from './util/estable.js';
-import { MESES, hoyColombia, fechaLarga } from './util/fechas.js';
-import { cumpleanosAMostrar, textoSemanaCumple } from './programacion/cumpleanos.js';
-import { fmtEvento, eventoDia, eventoHora, eventosProximos } from './programacion/eventos.js';
+import { dbDiagnostico } from './util/diagnostico.js';
+import { MESES } from './util/fechas.js';
+import { IMG_FONT, wrapLines, rrPath, triggerDownload } from './util/lienzo.js';
 
 let currentUser;
 
@@ -26,12 +27,7 @@ let currentUser;
 // después de que los datos reales llegaron desde el servidor, y solo si nadie más los cambió mientras tanto.
 let adminBaseline = null;
 const dbListo = () => estado.dbRaw.semana !== undefined && estado.dbRaw.equipo !== undefined;
-let dbErrorCode = null, dbSlow = false;
-function dbDiagnostico(code) {
-    if (location.protocol === 'file:') return 'Estás abriendo el archivo directamente desde el dispositivo. Para conectarse a Firebase, la página debe abrirse desde su dirección web (https), por ejemplo desde tu hosting.';
-    if (code === 'permission-denied') return 'Firebase rechazó la lectura. En Firestore → Reglas, la ruta config debe tener «allow read: if true» y las reglas deben estar publicadas.';
-    return 'No hay conexión con Firebase. Revisa tu internet, desactiva bloqueadores de anuncios para este sitio y confirma que abres la página desde su dirección https (no desde una vista previa ni un archivo local).';
-}
+let dbErrorCode = null;
 function dbMostrarEstado(msg) {
     const b = document.getElementById('db-status'); if (!b) return;
     if (!msg) { b.style.display = 'none'; return; }
@@ -50,34 +46,31 @@ const STORAGE_KEY_PROBLEMAS = 'comunicaciones-problemas-config';
 // La programación, el equipo y los problemas viven en el estado compartido (src/estado.js).
 
 function aperturaInicial() {
-    if (new URLSearchParams(location.search).has('inventario')) window.openTab('inventario'); else openWeekly();
+    if (new URLSearchParams(location.search).has('inventario')) window.openTab('inventario'); else window.openWeekly();
 }
 async function initApp() {
     let initialRenderDone = false;
     if (!auth || !db) {
         loadLocalData();
-        renderWeekly();
-        openWeekly();
+        window.openWeekly();
         return;
     }
     try {
         // La lectura es pública (según las reglas); solo se inicia sesión para administrar.
         onAuthStateChanged(auth, (user) => { currentUser = user; estado.usuario = user; });
-        setTimeout(() => { if (!dbListo()) { dbSlow = true; dbMostrarEstado('Los datos guardados están tardando en cargar. ' + dbDiagnostico(dbErrorCode)); } }, 8000);
+        setTimeout(() => { if (!dbListo()) { estado.dbLento = true; dbMostrarEstado('Los datos guardados están tardando en cargar. ' + dbDiagnostico(dbErrorCode)); } }, 8000);
 
         const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'semana');
         onSnapshot(docRef, { includeMetadataChanges: true }, (docSnap) => {
             if (!docSnap.metadata.fromCache) estado.dbRaw.semana = docSnap.exists() ? docSnap.data() : null;
             if (dbListo()) dbMostrarEstado('');
             if (docSnap.exists()) { estado.semana = docSnap.data(); }
-            renderWeekly();
-            if (!initialRenderDone) { aperturaInicial(); initialRenderDone = true; }
+                if (!initialRenderDone) { aperturaInicial(); initialRenderDone = true; }
         }, (error) => {
             console.error("Error escuchando datos:", error);
-            dbErrorCode = error && error.code; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode));
+            dbErrorCode = error && error.code; estado.dbError = dbErrorCode; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode));
             loadLocalData();
-            renderWeekly();
-            if (!initialRenderDone) { aperturaInicial(); initialRenderDone = true; }
+                if (!initialRenderDone) { aperturaInicial(); initialRenderDone = true; }
         });
 
         const equipoRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'equipo');
@@ -86,10 +79,10 @@ async function initApp() {
             if (dbListo()) dbMostrarEstado('');
             if (snap.exists()) {
                 const d = snap.data();
-                if (Array.isArray(d.miembros)) { estado.equipo = { miembros: d.miembros }; renderWeekly(); }
+                if (Array.isArray(d.miembros)) estado.equipo = { miembros: d.miembros };
                 if (Array.isArray(d.problemas)) { estado.problemas = d.problemas; renderProblemas(); }
             }
-        }, (error) => { console.error("Error escuchando equipo:", error); dbErrorCode = error && error.code; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode)); loadLocalData(); renderProblemas(); });
+        }, (error) => { console.error("Error escuchando equipo:", error); dbErrorCode = error && error.code; estado.dbError = dbErrorCode; dbMostrarEstado('No se pudieron cargar los datos guardados. ' + dbDiagnostico(dbErrorCode)); loadLocalData(); renderProblemas(); });
         // Inventario: lectura en vivo (todos pueden verlo)
         onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'config', 'inventario'), (snap) => {
             estado.inventario = normalizarInventario(snap.exists() ? snap.data() : null); estado.invCarga = 'ok';
@@ -97,8 +90,7 @@ async function initApp() {
     } catch (e) {
         console.error("Error Firebase:", e);
         loadLocalData();
-        renderWeekly();
-        openWeekly();
+        window.openWeekly();
     }
 }
 
@@ -115,14 +107,8 @@ function loadLocalData() {
 }
 
 // ================= EXPORTAR FUNCIONES AL SCOPE GLOBAL =================
-window.openWeekly = () => {
-    if (auth && db && estado.dbRaw.semana === undefined) {
-        const msg = `<p class="p-5 text-center text-slate-500">Cargando la programación desde la base de datos…${(dbSlow || dbErrorCode) ? '<br><span class="text-sm text-amber-700 font-semibold">' + dbDiagnostico(dbErrorCode) + '</span>' : ''}</p>`;
-        document.getElementById('weekly-table').innerHTML = msg; document.getElementById('weekly-cards').innerHTML = msg;
-    } else renderWeekly();
-    document.getElementById('weekly-modal').classList.add('open'); document.body.classList.add('overflow-hidden');
-};
-window.closeWeekly = () => { document.getElementById('weekly-modal').classList.remove('open'); document.body.classList.remove('overflow-hidden'); };
+window.openWeekly = () => panelSemana.abrir();
+window.closeWeekly = () => panelSemana.cerrar();
 window.openPasswordPrompt = () => {
     pendingAfterLogin = 'admin';
     // Si ya hay sesión iniciada (o no hay Firebase y se trabaja en local), entra directo
@@ -181,311 +167,6 @@ window.selectOption = (i, btn) => handleSelectOption(i, btn);
 
 // Cerrar modales clicando afuera
 document.querySelectorAll('.modal-overlay').forEach(m => m.addEventListener('click', e => { if(e.target === m) { m.classList.remove('open'); document.body.classList.remove('overflow-hidden'); } }));
-
-// ================= LÓGICA DE INTERFAZ SEMANAL =================
-// Cumpleaños que se muestran en la ventana de programación (ver src/programacion/cumpleanos.js)
-function cumpleanosVigentes() { return cumpleanosAMostrar(estado.equipo.miembros); }
-function renderWeekly() {
-    document.getElementById('weekly-title').innerText = estado.semana.titulo;
-    const cumples = cumpleanosVigentes(), hoy = hoyColombia();
-    document.getElementById('weekly-cumple-container').classList.toggle('hidden', !cumples.length);
-    document.getElementById('weekly-cumple-rango').textContent = textoSemanaCumple();
-    document.getElementById('weekly-cumple').innerHTML = cumples.map(c => `<li class="flex items-center gap-3 bg-white/80 rounded-lg px-3 py-2">
-        <span class="text-2xl">🎉</span>
-        <span class="text-slate-700"><strong class="text-slate-900">${esc(c.nombre)}</strong> cumple años el <strong class="text-pink-700">${esc(fechaLarga(c.fecha))}</strong>${c.fecha === hoy ? ' <span class="ml-1 text-[11px] font-extrabold uppercase bg-pink-600 text-white rounded-full px-2 py-0.5 align-middle">¡Hoy!</span>' : ''}</span></li>`).join('');
-
-    let html = '<table><thead><tr><th>Rol</th>';
-    estado.semana.dias.forEach(d => { html += `<th class="text-center">${esc(d)}</th>`; });
-    html += '</tr></thead><tbody>';
-    estado.semana.roles.forEach(r => {
-        html += `<tr><td class="font-bold text-orange-800 whitespace-nowrap"><i class="fa-solid ${esc(r.icono)} text-orange-500 mr-2"></i>${esc(r.rol)}</td>`;
-        r.personas.forEach(p => { html += `<td class="text-center font-semibold text-slate-700">${esc(p)}</td>`; });
-        html += '</tr>';
-    });
-    html += '</tbody></table>';
-    document.getElementById('weekly-table').innerHTML = html;
-
-    let cards = '';
-    estado.semana.dias.forEach((d, i) => {
-        cards += `<div class="bg-orange-50 border border-orange-200 rounded-xl overflow-hidden"><div class="bg-orange-100 text-orange-800 font-bold px-4 py-2">${esc(d)}</div><ul class="divide-y divide-orange-100">`;
-        estado.semana.roles.forEach(r => {
-            cards += `<li class="flex items-center justify-between gap-3 px-4 py-2 text-sm"><span class="font-bold text-orange-800"><i class="fa-solid ${esc(r.icono)} text-orange-500 mr-2"></i>${esc(r.rol)}</span><span class="font-semibold text-slate-700 text-right">${esc(r.personas[i] || '-')}</span></li>`;
-        });
-        cards += '</ul></div>';
-    });
-    document.getElementById('weekly-cards').innerHTML = cards;
-
-    const eventos = eventosProximos(estado.semana.eventos);
-    document.getElementById('weekly-eventos-container').classList.toggle('hidden', eventos.length === 0);
-    const hoyCO = fmtEvento(Date.now(), { year: 'numeric', month: '2-digit', day: '2-digit' });
-    document.getElementById('weekly-eventos').innerHTML = eventos.map(e => {
-        const esHoy = fmtEvento(e.t, { year: 'numeric', month: '2-digit', day: '2-digit' }) === hoyCO;
-        return `<li class="flex items-start gap-3 bg-white border border-orange-200 rounded-xl p-3 sm:p-4">
-            <div class="shrink-0 w-14 text-center rounded-lg bg-orange-100 text-orange-800 py-1.5">
-                <div class="text-[11px] font-bold uppercase leading-none">${esc(fmtEvento(e.t, { month: 'short' }).replace('.', ''))}</div>
-                <div class="text-2xl font-extrabold leading-tight">${esc(fmtEvento(e.t, { day: 'numeric' }))}</div>
-            </div>
-            <div class="min-w-0">
-                <p class="font-bold text-slate-800">${esc(e.titulo)}${esHoy ? ' <span class="ml-1 text-[11px] font-bold uppercase bg-emerald-100 text-emerald-700 rounded-full px-2 py-0.5 align-middle">Hoy</span>' : ''}</p>
-                <p class="text-sm font-semibold text-orange-700"><i class="fa-regular fa-clock mr-1"></i>${esc(eventoDia(e.t))} · <span class="whitespace-nowrap">${esc(eventoHora(e.t))}</span></p>
-                ${String(e.descripcion || '').trim() ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-line">${esc(String(e.descripcion).trim())}</p>` : ''}
-            </div>
-        </li>`; }).join('');
-
-    let notes = '';
-    if(estado.semana.notas.length === 0) { document.getElementById('weekly-notes-container').classList.add('hidden'); }
-    else {
-        document.getElementById('weekly-notes-container').classList.remove('hidden');
-        estado.semana.notas.forEach(n => {
-            const icon = n.conIcono ? `<i class="fa-solid fa-circle-exclamation text-amber-500 mt-1"></i>` : `<i class="fa-solid fa-minus text-amber-300 mt-1"></i>`;
-            notes += `<li class="flex items-start gap-3">${icon}<span>${esc(n.texto)}</span></li>`;
-        });
-    }
-    document.getElementById('weekly-notes').innerHTML = notes;
-}
-
-// ================= IMAGEN DE LA PROGRAMACIÓN =================
-// Se dibuja directamente en un canvas (sin librerías externas) para que la imagen
-// siempre salga igual en cualquier celular o computador.
-const IMG_FONT = "Nunito, 'Segoe UI', Roboto, Arial, sans-serif";
-
-function wrapLines(ctx, text, maxW) {
-    const words = String(text ?? '').split(/\s+/).filter(Boolean);
-    const lines = []; let line = '';
-    words.forEach(w => {
-        const test = line ? line + ' ' + w : w;
-        if (!line || ctx.measureText(test).width <= maxW) line = test;
-        else { lines.push(line); line = w; }
-    });
-    if (line) lines.push(line);
-    return lines.length ? lines : [''];
-}
-
-function rrPath(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-}
-
-// Dibuja la programación y devuelve la altura total usada. H solo se usa para pintar el fondo.
-function renderScheduleImage(ctx, W, H) {
-    const PAD = 40;
-    ctx.fillStyle = '#fff7ed';
-    ctx.fillRect(0, 0, W, H || 4000);
-    ctx.textBaseline = 'alphabetic';
-
-    // ---- Encabezado ----
-    const innerW = W - PAD * 2;
-    ctx.font = `700 32px ${IMG_FONT}`;
-    const titleLines = wrapLines(ctx, estado.semana.titulo || 'Programación', innerW - 64);
-    const headH = 40 + 22 + 60 + titleLines.length * 42 + 28;
-    let y = PAD;
-    const grad = ctx.createLinearGradient(PAD, 0, W - PAD, 0);
-    grad.addColorStop(0, '#ea580c'); grad.addColorStop(1, '#f97316');
-    ctx.fillStyle = grad; rrPath(ctx, PAD, y, innerW, headH, 28); ctx.fill();
-    ctx.fillStyle = '#ffedd5'; ctx.font = `800 20px ${IMG_FONT}`;
-    ctx.fillText('MMM BOSTON MEDELLÍN', PAD + 32, y + 52);
-    ctx.fillStyle = '#ffffff'; ctx.font = `800 54px ${IMG_FONT}`;
-    ctx.fillText('Comunicaciones', PAD + 32, y + 112);
-    ctx.fillStyle = '#fff7ed'; ctx.font = `700 32px ${IMG_FONT}`;
-    titleLines.forEach((l, i) => ctx.fillText(l, PAD + 32, y + 160 + i * 42));
-    y += headH + 28;
-
-    // ---- Cumpleaños de la semana ----
-    const cumplesImg = cumpleanosVigentes();
-    if (cumplesImg.length) {
-        const boxH = 28 + 40 + cumplesImg.length * 40 + 16;
-        ctx.fillStyle = '#fdf2f8'; rrPath(ctx, PAD, y, innerW, boxH, 24); ctx.fill();
-        ctx.strokeStyle = '#fbcfe8'; ctx.lineWidth = 2; rrPath(ctx, PAD, y, innerW, boxH, 24); ctx.stroke();
-        ctx.textAlign = 'left'; ctx.fillStyle = '#be185d'; ctx.font = `800 28px ${IMG_FONT}`;
-        ctx.fillText('🎂 ¡Cumpleaños esta semana!', PAD + 28, y + 52);
-        cumplesImg.forEach((c, i) => {
-            const ly = y + 52 + 44 + i * 40;
-            ctx.fillStyle = '#1e293b'; ctx.font = `800 25px ${IMG_FONT}`;
-            ctx.fillText('🎉 ' + c.nombre, PAD + 28, ly);
-            const w = ctx.measureText('🎉 ' + c.nombre + '  ').width;
-            ctx.fillStyle = '#be185d'; ctx.font = `700 24px ${IMG_FONT}`;
-            ctx.fillText('— ' + fechaLarga(c.fecha), PAD + 28 + w, ly);
-        });
-        y += boxH + 28;
-    }
-
-    // ---- Tabla ----
-    const cols = estado.semana.dias.map((d, i) => ({ d, i })).filter(c => (c.d || '').trim());
-    const firstW = 250, colW = (innerW - firstW) / Math.max(cols.length, 1);
-    const rows = estado.semana.roles.map(r => {
-        let size = 26, lines;
-        for (; size >= 20; size -= 3) {
-            ctx.font = `700 ${size}px ${IMG_FONT}`;
-            lines = cols.map(c => wrapLines(ctx, (r.personas[c.i] || '').trim(), colW - 28));
-            if (Math.max(...lines.map(l => l.length)) <= 2) break;
-        }
-        const maxLines = Math.max(...lines.map(l => l.length));
-        return { r, size, lines, h: Math.max(88, maxLines * (size + 8) + 40) };
-    });
-    const headRowH = 70;
-    const tableH = headRowH + rows.reduce((s, r) => s + r.h, 0);
-    const tx = PAD;
-    ctx.save();
-    rrPath(ctx, tx, y, innerW, tableH, 24); ctx.clip();
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(tx, y, innerW, tableH);
-    ctx.fillStyle = '#ffedd5'; ctx.fillRect(tx, y, innerW, headRowH);
-    ctx.fillStyle = '#c2410c'; ctx.font = `800 24px ${IMG_FONT}`; ctx.textAlign = 'left';
-    ctx.fillText('ROL', tx + 28, y + 44);
-    ctx.textAlign = 'center';
-    cols.forEach((c, k) => {
-        const cx = tx + firstW + colW * k + colW / 2;
-        ctx.font = `800 26px ${IMG_FONT}`;
-        const t = wrapLines(ctx, c.d.toUpperCase(), colW - 20)[0];
-        ctx.fillText(t, cx, y + 44);
-    });
-    let ry = y + headRowH;
-    const dotColors = { 'Transmisión': '#059669', 'Sonido': '#334155', 'Textos': '#d97706', 'Cámara': '#ea580c' };
-    rows.forEach((row, idx) => {
-        ctx.fillStyle = idx % 2 ? '#fff7ed' : '#ffffff'; ctx.fillRect(tx, ry, innerW, row.h);
-        ctx.strokeStyle = '#fed7aa'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(tx, ry); ctx.lineTo(tx + innerW, ry); ctx.stroke();
-        ctx.fillStyle = dotColors[row.r.rol] || '#f97316';
-        ctx.beginPath(); ctx.arc(tx + 38, ry + row.h / 2, 9, 0, Math.PI * 2); ctx.fill();
-        ctx.textAlign = 'left'; ctx.fillStyle = '#9a3412'; ctx.font = `800 26px ${IMG_FONT}`;
-        ctx.fillText(row.r.rol, tx + 60, ry + row.h / 2 + 9);
-        ctx.textAlign = 'center';
-        row.lines.forEach((lines, k) => {
-            const cx = tx + firstW + colW * k + colW / 2;
-            const empty = !lines.join('').trim();
-            ctx.font = `700 ${row.size}px ${IMG_FONT}`;
-            ctx.fillStyle = empty ? '#cbd5e1' : '#334155';
-            const show = empty ? ['—'] : lines;
-            const lh = row.size + 8, startY = ry + row.h / 2 - ((show.length - 1) * lh) / 2 + row.size * 0.35;
-            show.forEach((l, li) => ctx.fillText(l, cx, startY + li * lh));
-        });
-        ry += row.h; // avanzar a la siguiente fila (antes todas se dibujaban en la misma posición)
-    });
-    ctx.restore();
-    ctx.strokeStyle = '#fdba74'; ctx.lineWidth = 2; rrPath(ctx, tx, y, innerW, tableH, 24); ctx.stroke();
-    ctx.strokeStyle = '#fed7aa'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(tx + firstW, y + headRowH); ctx.lineTo(tx + firstW, y + tableH); ctx.stroke();
-    y += tableH + 28;
-
-    // ---- Eventos ----
-    const evs = eventosProximos(estado.semana.eventos);
-    if (evs.length) {
-        ctx.textAlign = 'left';
-        const textW = innerW - 56 - 120;
-        const items = evs.map(e => {
-            ctx.font = `800 26px ${IMG_FONT}`; const tl = wrapLines(ctx, e.titulo, textW);
-            ctx.font = `600 22px ${IMG_FONT}`; const dl = String(e.descripcion || '').trim() ? wrapLines(ctx, String(e.descripcion).trim().replace(/\s+/g, ' '), textW) : [];
-            return { e, tl, dl, h: Math.max(96, 22 + tl.length * 34 + 32 + dl.length * 30 + 18) };
-        });
-        const boxH = 28 + 40 + items.reduce((s, it) => s + it.h + 12, 0) + 8;
-        ctx.fillStyle = '#fff7ed'; rrPath(ctx, PAD, y, innerW, boxH, 24); ctx.fill();
-        ctx.strokeStyle = '#fed7aa'; ctx.lineWidth = 2; rrPath(ctx, PAD, y, innerW, boxH, 24); ctx.stroke();
-        ctx.fillStyle = '#9a3412'; ctx.font = `800 28px ${IMG_FONT}`;
-        ctx.fillText('Eventos', PAD + 28, y + 52);
-        let ey = y + 52 + 24;
-        items.forEach(({ e, tl, dl, h }) => {
-            const bx = PAD + 28;
-            ctx.fillStyle = '#ffedd5'; rrPath(ctx, bx, ey, 84, 84, 16); ctx.fill();
-            ctx.fillStyle = '#c2410c'; ctx.textAlign = 'center';
-            ctx.font = `800 18px ${IMG_FONT}`; ctx.fillText(fmtEvento(e.t, { month: 'short' }).replace('.', '').toUpperCase(), bx + 42, ey + 30);
-            ctx.font = `800 36px ${IMG_FONT}`; ctx.fillText(fmtEvento(e.t, { day: 'numeric' }), bx + 42, ey + 70);
-            ctx.textAlign = 'left';
-            const tx2 = bx + 84 + 24; let ly = ey + 28;
-            ctx.fillStyle = '#1e293b'; ctx.font = `800 26px ${IMG_FONT}`;
-            tl.forEach(l => { ctx.fillText(l, tx2, ly); ly += 34; });
-            ctx.fillStyle = '#c2410c'; ctx.font = `700 22px ${IMG_FONT}`;
-            ctx.fillText(eventoDia(e.t) + ' · ' + eventoHora(e.t), tx2, ly); ly += 32;
-            ctx.fillStyle = '#475569'; ctx.font = `600 22px ${IMG_FONT}`;
-            dl.forEach(l => { ctx.fillText(l, tx2, ly); ly += 30; });
-            ey += h + 12;
-        });
-        y += boxH + 28;
-    }
-
-    // ---- Notas ----
-    const notas = (estado.semana.notas || []).filter(n => (n.texto || '').trim());
-    if (notas.length) {
-        ctx.textAlign = 'left'; ctx.font = `600 24px ${IMG_FONT}`;
-        const textW = innerW - 56 - 44;
-        const blocks = notas.map(n => wrapLines(ctx, n.texto.trim(), textW));
-        const boxH = 28 + 40 + blocks.reduce((s, b) => s + b.length * 34 + 16, 0) + 12;
-        ctx.fillStyle = '#fffbeb'; rrPath(ctx, PAD, y, innerW, boxH, 24); ctx.fill();
-        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2; rrPath(ctx, PAD, y, innerW, boxH, 24); ctx.stroke();
-        ctx.fillStyle = '#78350f'; ctx.font = `800 28px ${IMG_FONT}`;
-        ctx.fillText('Tener en cuenta', PAD + 28, y + 52);
-        let ny = y + 52 + 22;
-        blocks.forEach((lines, bi) => {
-            ctx.fillStyle = notas[bi].conIcono ? '#f59e0b' : '#fcd34d';
-            ctx.beginPath(); ctx.arc(PAD + 40, ny + 16, 7, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = '#334155'; ctx.font = `600 24px ${IMG_FONT}`;
-            lines.forEach((l, li) => ctx.fillText(l, PAD + 28 + 44, ny + 24 + li * 34));
-            ny += lines.length * 34 + 16;
-        });
-        y += boxH + 28;
-    }
-
-    // ---- Pie ----
-    ctx.textAlign = 'center'; ctx.fillStyle = '#c2410c'; ctx.font = `700 20px ${IMG_FONT}`;
-    ctx.fillText('Equipo de Comunicaciones · Haciéndolo todo con excelencia', W / 2, y + 22);
-    return y + 22 + PAD;
-}
-
-async function buildScheduleBlob() {
-    try { await Promise.all([document.fonts.load(`700 24px Nunito`), document.fonts.load(`800 24px Nunito`), document.fonts.load(`600 24px Nunito`)]); } catch (e) {}
-    const W = 1080, S = 2;
-    const H = renderScheduleImage(document.createElement('canvas').getContext('2d'), W);
-    const c = document.createElement('canvas');
-    c.width = W * S; c.height = Math.ceil(H * S);
-    const ctx = c.getContext('2d');
-    ctx.scale(S, S);
-    renderScheduleImage(ctx, W, H);
-    return await new Promise(res => c.toBlob(res, 'image/png'));
-}
-
-function scheduleFileName() {
-    const slug = String(estado.semana.titulo || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    return (slug || 'programacion-comunicaciones') + '.png';
-}
-
-function triggerDownload(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-async function withBusy(btnId, busyHtml, fn) {
-    const btn = document.getElementById(btnId), prev = btn.innerHTML;
-    btn.disabled = true; btn.innerHTML = busyHtml;
-    try { await fn(); }
-    catch (e) { console.error(e); showAlert('No se pudo generar la imagen', 'Inténtalo de nuevo. Si el problema continúa, toma una captura de pantalla de la programación.', true); }
-    finally { btn.disabled = false; btn.innerHTML = prev; }
-}
-
-window.downloadScheduleImage = () => withBusy('weekly-download-btn', '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Generando...', async () => {
-    const blob = await buildScheduleBlob();
-    if (!blob) throw new Error('blob vacío');
-    triggerDownload(blob, scheduleFileName());
-});
-
-window.shareScheduleImage = () => withBusy('weekly-share-btn', '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Generando...', async () => {
-    const blob = await buildScheduleBlob();
-    if (!blob) throw new Error('blob vacío');
-    const name = scheduleFileName();
-    try { await navigator.share({ files: [new File([blob], name, { type: 'image/png' })], title: estado.semana.titulo || 'Programación' }); }
-    catch (e) { if (e && e.name !== 'AbortError') triggerDownload(blob, name); }
-});
-
-// El botón "Compartir" (WhatsApp, etc.) solo aparece si el dispositivo lo permite
-try {
-    const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [probe] })) document.getElementById('weekly-share-btn').classList.remove('hidden');
-} catch (e) {}
 
 // ================= MÓDULO DE APORTES (solo administrador) =================
 // Datos iniciales tomados de Cuotas_comunicaciones.xlsx (aportes 2026)
@@ -1207,7 +888,6 @@ async function guardarConfig({ nuevaSemana, miembros, problemas, notificar }) {
         showAlert('Guardado Local', 'Sin base de datos, los cambios solo se guardaron en tu dispositivo.', true);
     }
     estado.semana = nuevaSemana; estado.equipo = { miembros }; if (!usaDb || cambioProblemas) estado.problemas = problemas;
-    renderWeekly();
     renderProblemas();
     return true;
 }
@@ -1630,11 +1310,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
     if (ev.data.tipo === 'abrir-inventario') { window.closeWeekly && window.closeWeekly(); window.openTab('inventario'); }
     else if (ev.data.tipo === 'abrir-programacion' && window.openWeekly) window.openWeekly();
 });
-iniciarNotificaciones();
-
-// Inicializar app principal
-initApp();
-
 // ================= SECCIONES EN VUE =================
 // Funciones de esta lógica que usan los componentes (ver src/estado.js)
 Object.assign(puente, {
@@ -1656,3 +1331,8 @@ Object.assign(puente, {
 });
 montarInventario();
 montarConfigurar();
+montarSemana();
+
+// Inicializar (después de montar las secciones, porque la app puede abrir la programación de inmediato)
+iniciarNotificaciones();
+initApp();

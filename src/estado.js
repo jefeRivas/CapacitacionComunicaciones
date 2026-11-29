@@ -17,7 +17,9 @@ export const estado = reactive({
     equipo: copia(EQUIPO_INICIAL),                  // { miembros: [...] }
     problemas: copia(DEFAULT_PROBLEMAS),            // lista de problemas comunes
     // Lo último que llegó del servidor: undefined = aún no llega · null = no existe · objeto = datos reales
-    dbRaw: { semana: undefined, equipo: undefined }
+    dbRaw: { semana: undefined, equipo: undefined },
+    dbLento: false,                                 // los datos tardan más de 8 segundos en llegar
+    dbError: null                                   // código del error de Firebase al leer, si lo hubo
 });
 
 // Funciones de la lógica principal que usan los componentes (main.js las registra al iniciar).

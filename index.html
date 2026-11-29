@@ -750,52 +750,8 @@
 
     </main>
 
-    <!-- Modal: Popup Semanal -->
-    <div id="weekly-modal" class="modal-overlay fixed inset-0 z-[100] items-center justify-center p-3 sm:p-6 bg-slate-900/60" role="dialog" aria-modal="true" aria-labelledby="weekly-title">
-        <div id="weekly-card" class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto border border-orange-100">
-            <div class="bg-gradient-to-r from-orange-600 to-orange-500 text-white px-5 sm:px-8 py-5 rounded-t-2xl relative">
-                <button onclick="closeWeekly()" id="weekly-close" aria-label="Cerrar" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-                <p class="text-xs sm:text-sm font-semibold uppercase tracking-wide text-orange-100"><i class="fa-solid fa-church mr-1"></i> MMM Boston Medellín</p>
-                <h2 class="text-2xl sm:text-3xl font-extrabold leading-tight mt-1 pr-8">Comunicaciones</h2>
-                <p id="weekly-title" class="text-sm sm:text-lg font-semibold text-orange-50 mt-1"></p>
-            </div>
-            <div class="p-4 sm:p-8 space-y-6">
-                <section id="weekly-cumple-container" class="hidden rounded-xl p-4 sm:p-5 border border-pink-200 bg-gradient-to-r from-pink-50 via-amber-50 to-orange-50">
-                    <h3 class="text-lg sm:text-xl font-extrabold text-pink-700 mb-1">🎂 ¡Cumpleaños esta semana!</h3>
-                    <p class="text-sm text-slate-600 mb-3"><span id="weekly-cumple-rango"></span> Celebremos y felicitemos a nuestros hermanos del equipo:</p>
-                    <ul id="weekly-cumple" class="space-y-2"></ul>
-                </section>
-                <section>
-                    <h3 class="text-lg sm:text-xl font-bold text-orange-800 mb-3"><i class="fa-solid fa-users-gear text-orange-500 mr-2"></i>Programación</h3>
-                    <div id="weekly-table" class="hidden sm:block table-wrapper bg-white"></div>
-                    <div id="weekly-cards" class="sm:hidden grid gap-3"></div>
-                </section>
-                <section class="hidden" id="weekly-eventos-container">
-                    <h3 class="text-lg sm:text-xl font-bold text-orange-800 mb-3"><i class="fa-solid fa-calendar-check text-orange-500 mr-2"></i>Eventos</h3>
-                    <ul id="weekly-eventos" class="grid gap-3"></ul>
-                </section>
-                <section class="bg-amber-50 border border-amber-200 rounded-xl p-4 sm:p-5" id="weekly-notes-container">
-                    <h3 class="text-lg sm:text-xl font-bold text-amber-900 mb-3"><i class="fa-solid fa-circle-exclamation text-amber-500 mr-2"></i>Tener en cuenta</h3>
-                    <ul id="weekly-notes" class="space-y-3 text-slate-700"></ul>
-                </section>
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex flex-wrap gap-2">
-                        <button id="weekly-download-btn" onclick="downloadScheduleImage()" class="bg-white border-2 border-orange-300 text-orange-700 hover:bg-orange-50 font-bold py-2 px-5 rounded-full transition-colors text-sm">
-                            <i class="fa-solid fa-download mr-1"></i> Descargar imagen
-                        </button>
-                        <button id="weekly-share-btn" onclick="shareScheduleImage()" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-5 rounded-full transition-colors text-sm">
-                            <i class="fa-solid fa-share-nodes mr-1"></i> Compartir
-                        </button>
-                    </div>
-                    <button onclick="closeWeekly()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2.5 px-8 rounded-full shadow-lg transition-transform transform hover:-translate-y-0.5">
-                        Entendido
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
+    <!-- Modal: Programación semanal (componente de Vue: src/programacion/Semana.vue) -->
+    <div id="semana"></div>
 
     <!-- Las ventanas del inventario (agregar/editar, reportar y resolver) las crea src/inventario/Inventario.vue -->
 
