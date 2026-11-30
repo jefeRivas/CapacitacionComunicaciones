@@ -1,23 +1,24 @@
 <!-- Pestaña Checklist del servicio: puntos por rol (Antes / Durante / Después); lo marcado se guarda en este navegador. -->
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed } from 'vue';
-import { CHECK_DATA, COLS } from '../datos/checklist.js';
+import { CHECK_DATA, COLS, type SeccionCheck } from '../datos/checklist.ts';
 
 const STORAGE_KEY_CHECK = 'comunicaciones-checklist-v4';
-function loadChecks() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CHECK)) || {}; } catch (e) { return {}; } }
-function saveChecks(s) { try { localStorage.setItem(STORAGE_KEY_CHECK, JSON.stringify(s)); } catch (e) { /* sin almacenamiento */ } }
+type Marcas = Record<string, boolean>;
+function loadChecks(): Marcas { try { return JSON.parse(localStorage.getItem(STORAGE_KEY_CHECK) as string) || {}; } catch (e) { return {}; } }
+function saveChecks(s: Marcas) { try { localStorage.setItem(STORAGE_KEY_CHECK, JSON.stringify(s)); } catch (e) { /* sin almacenamiento */ } }
 
-const marcados = reactive({ ...loadChecks() });
+const marcados = reactive<Marcas>({ ...loadChecks() });
 const filtro = ref('all');
-const idsDe = (sec) => COLS.flatMap(col => sec[col.key].map(([cid]) => cid));
-const progreso = (ids) => {
+const idsDe = (sec: SeccionCheck): string[] => COLS.flatMap(col => sec[col.key].map(([cid]) => cid));
+const progreso = (ids: string[]) => {
     const hechos = ids.filter(id => marcados[id]).length, pct = ids.length ? Math.round((hechos / ids.length) * 100) : 0;
     return { texto: `${hechos} de ${ids.length} (${pct}%)`, pct };
 };
 const total = computed(() => progreso(CHECK_DATA.flatMap(idsDe)));
 const porSeccion = computed(() => Object.fromEntries(CHECK_DATA.map(sec => [sec.id, progreso(idsDe(sec))])));
 
-function marcar(id, valor) {
+function marcar(id: string, valor: boolean) {
     marcados[id] = valor;
     const s = loadChecks(); s[id] = valor; saveChecks(s);   // se relee por si hay otra pestaña abierta
 }
@@ -66,7 +67,7 @@ function reiniciar() {
             <div class="grid lg:grid-cols-3 gap-6 p-5">
                 <div v-for="col in COLS" :key="col.key">
                     <h3 :class="`font-bold ${col.cls} mb-2`"><i :class="`${col.icon} mr-2`"></i>{{ col.label }}</h3>
-                    <label v-for="[cid, txt] in sec[col.key]" :key="cid" class="check-item"><input type="checkbox" :data-check="cid" :checked="!!marcados[cid]" @change="marcar(cid, $event.target.checked)"><span class="text-sm text-slate-700">{{ txt }}</span></label>
+                    <label v-for="[cid, txt] in sec[col.key]" :key="cid" class="check-item"><input type="checkbox" :data-check="cid" :checked="!!marcados[cid]" @change="marcar(cid, ($event.target as HTMLInputElement).checked)"><span class="text-sm text-slate-700">{{ txt }}</span></label>
                 </div>
             </div>
         </section>

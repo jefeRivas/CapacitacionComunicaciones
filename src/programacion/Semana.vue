@@ -1,24 +1,24 @@
 <!-- Ventana de la programación semanal: cumpleaños, quién sirve cada día, eventos, notas e imagen para compartir. -->
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed, watch } from 'vue';
-import { estado } from '../estado.js';
-import { db, auth } from '../firebase.js';
-import { showAlert } from '../ui/alerta.js';
-import { hoyColombia, fechaLarga } from '../util/fechas.js';
-import { dbDiagnostico } from '../util/diagnostico.js';
-import { cumpleanosAMostrar, textoSemanaCumple } from './cumpleanos.js';
-import { fmtEvento, eventoDia, eventoHora, eventosProximos } from './eventos.js';
-import { buildScheduleBlob, scheduleFileName } from './imagen.js';
-import { triggerDownload } from '../util/lienzo.js';
-import { panelSemana } from './panel.js';
+import { estado } from '../estado.ts';
+import { db, auth } from '../firebase.ts';
+import { showAlert } from '../ui/alerta.ts';
+import { hoyColombia, fechaLarga } from '../util/fechas.ts';
+import { dbDiagnostico } from '../util/diagnostico.ts';
+import { cumpleanosAMostrar, textoSemanaCumple } from './cumpleanos.ts';
+import { fmtEvento, eventoDia, eventoHora, eventosProximos } from './eventos.ts';
+import { buildScheduleBlob, scheduleFileName } from './imagen.ts';
+import { triggerDownload } from '../util/lienzo.ts';
+import { panelSemana } from './panel.ts';
 
-const modal = ref(null);
+const modal = ref<HTMLElement | null>(null);
 const s = computed(() => estado.semana);
 const cumples = computed(() => cumpleanosAMostrar(estado.equipo.miembros));
 const eventos = computed(() => eventosProximos(estado.semana.eventos));
 const notas = computed(() => estado.semana.notas || []);
-const diaCO = (ms) => fmtEvento(ms, { year: 'numeric', month: '2-digit', day: '2-digit' });
-const mes = (ms) => fmtEvento(ms, { month: 'short' }).replace('.', '');
+const diaCO = (ms: number) => fmtEvento(ms, { year: 'numeric', month: '2-digit', day: '2-digit' });
+const mes = (ms: number) => fmtEvento(ms, { month: 'short' }).replace('.', '');
 
 // Si se abre antes de que lleguen los datos de la base de datos, se muestra "Cargando…" hasta que llegue algo.
 const cargando = ref(false);
@@ -26,9 +26,9 @@ watch(() => [estado.semana, estado.equipo, estado.dbError], () => { cargando.val
 
 function abrir() {
     cargando.value = !!(auth && db && estado.dbRaw.semana === undefined);
-    modal.value.classList.add('open'); document.body.classList.add('overflow-hidden');
+    modal.value!.classList.add('open'); document.body.classList.add('overflow-hidden');
 }
-function cerrar() { modal.value.classList.remove('open'); document.body.classList.remove('overflow-hidden'); }
+function cerrar() { modal.value!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); }
 Object.assign(panelSemana, { abrir, cerrar });
 
 // ---- Imagen para descargar o compartir ----
@@ -39,7 +39,7 @@ try {
     puedeCompartir = !!(navigator.canShare && navigator.canShare({ files: [probe] }));
 } catch (e) { /* sin compartir */ }
 
-async function conImagen(clave, fn) {
+async function conImagen(clave: 'descargar' | 'compartir', fn: (blob: Blob, name: string) => Promise<void>) {
     ocupado[clave] = true;
     try {
         const blob = await buildScheduleBlob();
@@ -51,7 +51,7 @@ async function conImagen(clave, fn) {
 const descargar = () => conImagen('descargar', async (blob, name) => triggerDownload(blob, name));
 const compartir = () => conImagen('compartir', async (blob, name) => {
     try { await navigator.share({ files: [new File([blob], name, { type: 'image/png' })], title: estado.semana.titulo || 'Programación' }); }
-    catch (e) { if (e && e.name !== 'AbortError') triggerDownload(blob, name); }
+    catch (e) { if (e && (e as Error).name !== 'AbortError') triggerDownload(blob, name); }
 });
 </script>
 

@@ -1,6 +1,6 @@
 <!-- Módulo de Textos y Proyección (Holyrics). Contenido fijo: se edita aquí directamente. -->
-<script setup>
-const abrir = (t) => window.openTab(t);
+<script setup lang="ts">
+const abrir = (t: string) => window.openTab(t);
 </script>
 
 <template>

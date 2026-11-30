@@ -1,19 +1,19 @@
 <!-- Pestaña Evaluación: cuestionario con explicación después de cada respuesta y recomendaciones al final. -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed } from 'vue';
-import { quizData } from '../datos/evaluacion.js';
+import { quizData } from '../datos/evaluacion.ts';
 
 const STORAGE_KEY_QUIZ = 'comunicaciones-quiz-last';
 const fase = ref('intro');          // 'intro' | 'pregunta' | 'resultados'
 const actual = ref(0);
-const elegida = ref(null);          // índice de la opción elegida en la pregunta actual (null = sin responder)
+const elegida = ref<number | null>(null);          // índice de la opción elegida en la pregunta actual (null = sin responder)
 const puntaje = ref(0);
-const temasFallados = ref([]);      // [{ id, name }] sin repetir
-const porModulo = ref({});          // { tema: { name, ok, total } }
+const temasFallados = ref<{ id: string; name: string }[]>([]);      // [{ id, name }] sin repetir
+const porModulo = ref<Record<string, { name: string; ok: number; total: number }>>({});          // { tema: { name, ok, total } }
 const ultimo = ref(leerUltimo());
 
 function leerUltimo() {
-    try { const last = JSON.parse(localStorage.getItem(STORAGE_KEY_QUIZ)); return last ? `Tu último resultado: ${last.score} de ${last.total} (${last.date})` : ''; } catch (e) { return ''; }
+    try { const last = JSON.parse(localStorage.getItem(STORAGE_KEY_QUIZ) as string); return last ? `Tu último resultado: ${last.score} de ${last.total} (${last.date})` : ''; } catch (e) { return ''; }
 }
 // El texto se conserva aunque falle la lectura (igual que antes: solo se reemplaza si hay un resultado guardado)
 function mostrarUltimo() { const t = leerUltimo(); if (t) ultimo.value = t; }
@@ -28,7 +28,7 @@ function iniciar() {
 }
 window.startQuiz = iniciar;   // lo usan las pruebas automáticas
 
-function elegir(i) {
+function elegir(i: number) {
     if (respondida.value) return;
     const p = q.value;
     const stat = porModulo.value[p.topic] || (porModulo.value[p.topic] = { name: p.moduleName, ok: 0, total: 0 });
@@ -37,7 +37,7 @@ function elegir(i) {
     if (i === p.answer) { puntaje.value++; stat.ok++; }
     else if (!temasFallados.value.some(t => t.id === p.topic && t.name === p.moduleName)) temasFallados.value.push({ id: p.topic, name: p.moduleName });
 }
-function claseOpcion(i) {
+function claseOpcion(i: number) {
     const base = 'w-full text-left p-4 rounded-xl border-2 transition-all font-semibold text-slate-700 option-btn';
     if (!respondida.value) return base + ' border-slate-200 hover:border-orange-400 hover:bg-orange-50';
     const p = q.value;
@@ -64,7 +64,7 @@ const modulos = computed(() => Object.values(porModulo.value).map(s => {
     const p = Math.round(s.ok / s.total * 100);
     return { ...s, p, color: p === 100 ? 'bg-emerald-500' : p >= 60 ? 'bg-orange-500' : 'bg-red-500' };
 }));
-const repasar = (id) => window.openTab(id);
+const repasar = (id: string) => window.openTab(id);
 function volver() { fase.value = 'intro'; mostrarUltimo(); }
 </script>
 

@@ -1,15 +1,16 @@
 <!-- Tarjeta de un equipo del inventario (vista en tarjetas y detalle desplegado de la vista en lista). -->
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue';
-import { estadoDe, catDe, fechaCorta, fechaHora } from './datos.js';
+import { estadoDe, catDe, fechaCorta, fechaHora } from './datos.ts';
+import type { EquipoInv, ReporteInv } from '../tipos.ts';
 
-const props = defineProps({
-    e: { type: Object, required: true },        // el equipo
-    admin: { type: Boolean, default: false },   // ¿hay sesión de administrador?
-    reportes: { type: Array, default: () => [] },
-    ocupado: { type: Object, required: true }    // acciones en curso (para mostrar "Un momento…")
-});
-const emit = defineEmits(['accion']);
+const props = withDefaults(defineProps<{
+    e: EquipoInv;                          // el equipo
+    admin?: boolean;                       // ¿hay sesión de administrador?
+    reportes?: ReporteInv[];
+    ocupado: Record<string, boolean>;      // acciones en curso (para mostrar "Un momento…")
+}>(), { admin: false, reportes: () => [] });
+const emit = defineEmits<{ accion: [accion: string, id: string] }>();
 
 const est = computed(() => estadoDe(props.e));
 const cat = computed(() => catDe(props.e.categoria));
@@ -22,7 +23,7 @@ const datos = computed(() => [
     ['fa-calendar-plus', props.e.fechaIngreso ? 'Ingreso ' + fechaCorta(props.e.fechaIngreso) : ''],
     ['fa-barcode', props.e.serie ? 'Serie ' + props.e.serie : '']
 ].filter(d => d[1]));
-const enCurso = (acc, id) => !!props.ocupado[acc + ':' + id];
+const enCurso = (acc: string, id: string) => !!props.ocupado[acc + ':' + id];
 </script>
 
 <template>
@@ -31,7 +32,7 @@ const enCurso = (acc, id) => !!props.ocupado[acc + ':' + id];
             <div class="w-11 h-11 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-lg shrink-0"><i :class="`fa-solid ${cat.i}`"></i></div>
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-x-2 text-xs font-bold text-slate-500"><span v-if="e.codigo" class="bg-slate-800 text-white rounded px-1.5 py-0.5">{{ e.codigo }}</span><span>{{ e.categoria || 'Otros' }}</span></div>
-                <h3 class="font-extrabold text-slate-800 text-lg leading-tight mt-0.5">{{ e.nombre }}<template v-if="e.cantidad > 1">{{ ' ' }}<span class="text-sm font-bold text-slate-500">× {{ e.cantidad }}</span></template></h3>
+                <h3 class="font-extrabold text-slate-800 text-lg leading-tight mt-0.5">{{ e.nombre }}<template v-if="(e.cantidad || 1) > 1">{{ ' ' }}<span class="text-sm font-bold text-slate-500">× {{ e.cantidad }}</span></template></h3>
                 <p v-if="detalle" class="text-sm text-slate-600">{{ detalle }}</p>
             </div>
             <span :class="`shrink-0 text-xs font-extrabold rounded-full px-2.5 py-1 ${est.badge}`"><i :class="`fa-solid ${est.i} mr-1`"></i>{{ est.l }}</span>

@@ -1,0 +1,4 @@
+{
+  "//": "El código de la app (src/) usa módulos de JavaScript modernos. Así Node también los entiende (pruebas unitarias).",
+  "type": "module"
+}

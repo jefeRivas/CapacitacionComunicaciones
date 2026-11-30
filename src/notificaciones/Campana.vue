@@ -1,10 +1,10 @@
 <!-- Botón de la campana en el encabezado: activa o desactiva las notificaciones en este dispositivo.
      Solo aparece cuando las notificaciones están configuradas en el servidor. -->
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue';
-import { estado } from '../estado.js';
-import { db } from '../firebase.js';
-import { esIOS, esInstalada, pushSoportado, pushActivo, alternarNotificaciones } from './push.js';
+import { estado } from '../estado.ts';
+import { db } from '../firebase.ts';
+import { esIOS, esInstalada, pushSoportado, pushActivo, alternarNotificaciones } from './push.ts';
 
 const visible = computed(() => !!estado.pushVapid && !!db && (pushSoportado() || (esIOS && !esInstalada())));
 const activo = computed(() => (estado.pushCambio, pushActivo()));   // se recalcula cuando cambia el registro

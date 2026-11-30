@@ -2,7 +2,7 @@
    Todo queda dentro del proyecto (ya no se descarga de otros sitios cada vez que se abre la app). */
 @import "tailwindcss" source(none);
 @source "../../index.html";
-@source "../**/*.js";
+@source "../**/*.ts";
 @source "../**/*.vue";
 
 @import "@fontsource/nunito/400.css";

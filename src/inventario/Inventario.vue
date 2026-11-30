@@ -1,14 +1,17 @@
 <!-- Sección Inventario: todos ven los equipos en vivo; el administrador los gestiona y los miembros reportan novedades.
      Los cambios pasan por /api/inventario (ver api/inventario.js). -->
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed, watch, nextTick, onMounted } from 'vue';
-import { estado, puente } from '../estado.js';
-import { db, auth, haySesion } from '../firebase.js';
-import { showAlert } from '../ui/alerta.js';
-import { sinTildes, esc } from '../util/texto.js';
-import { apiInventario } from './api.js';
-import { INV_CATEGORIAS, INV_ESTADOS, estadoDe, catDe, fechaHora, hoyCO, COLUMNAS_INV } from './datos.js';
+import { estado, puente } from '../estado.ts';
+import { db, haySesion } from '../firebase.ts';
+import { showAlert } from '../ui/alerta.ts';
+import { sinTildes, esc } from '../util/texto.ts';
+import { apiInventario } from './api.ts';
+import { INV_CATEGORIAS, INV_ESTADOS, estadoDe, catDe, fechaHora, hoyCO, COLUMNAS_INV } from './datos.ts';
 import TarjetaEquipo from './TarjetaEquipo.vue';
+import type { EquipoInv, ReporteInv, EstadoEquipo } from '../tipos.ts';
+
+declare global { interface Window { cerrarModalInv?: () => void } }
 
 const inv = computed(() => estado.inventario);
 const eqs = computed(() => inv.value.equipos);
@@ -16,14 +19,14 @@ const admin = computed(() => haySesion(estado.usuario));
 
 // ---------- Filtros y vista ----------
 const busqueda = ref(''), fEstado = ref(''), fCategoria = ref(''), fUso = ref('');
-const leerLS = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-const guardarLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const leerLS = (k: string) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const guardarLS = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } };
 const vista = ref(leerLS('inv_vista') === 'lista' ? 'lista' : 'tarjetas');
-const elegirVista = (v) => { vista.value = v; guardarLS('inv_vista', v); };
-const abiertosLista = reactive(new Set());   // filas desplegadas en la vista lista
-const alternarFila = (id) => { abiertosLista.has(id) ? abiertosLista.delete(id) : abiertosLista.add(id); };
+const elegirVista = (v: 'tarjetas' | 'lista') => { vista.value = v; guardarLS('inv_vista', v); };
+const abiertosLista = reactive(new Set<string>());   // filas desplegadas en la vista lista
+const alternarFila = (id: string) => { abiertosLista.has(id) ? abiertosLista.delete(id) : abiertosLista.add(id); };
 
-const cuenta = (f) => eqs.value.filter(f).length;
+const cuenta = (f: (e: EquipoInv) => unknown) => eqs.value.filter(f).length;
 const chips = computed(() => [
     { k: '', l: 'Equipos', n: eqs.value.length, c: 'bg-white text-slate-800 border-slate-200', i: 'fa-boxes-stacked' },
     { k: 'bueno', l: 'Bueno', n: cuenta(e => e.estado === 'bueno'), c: INV_ESTADOS.bueno.chip, i: INV_ESTADOS.bueno.i },
@@ -31,8 +34,8 @@ const chips = computed(() => [
     { k: 'malo', l: 'Malo', n: cuenta(e => e.estado === 'malo'), c: INV_ESTADOS.malo.chip, i: INV_ESTADOS.malo.i },
     { k: 'uso', l: 'En uso', n: cuenta(e => e.enUso), c: 'bg-sky-50 text-sky-800', i: 'fa-plug-circle-check' }
 ]);
-const chipSel = (c) => c.k === 'uso' ? fUso.value === 'si' : (!!c.k && fEstado.value === c.k);
-function tocarChip(k) {
+const chipSel = (c: { k: string }) => c.k === 'uso' ? fUso.value === 'si' : (!!c.k && fEstado.value === c.k);
+function tocarChip(k: string) {
     if (k === 'uso') fUso.value = fUso.value === 'si' ? '' : 'si';
     else if (!k) { fEstado.value = ''; fCategoria.value = ''; fUso.value = ''; busqueda.value = ''; }
     else fEstado.value = fEstado.value === k ? '' : k;
@@ -52,8 +55,8 @@ const filtrados = computed(() => {
         if (q && !sinTildes([e.codigo, e.nombre, e.marca, e.referencia, e.serie, e.ubicacion, e.categoria, e.observaciones].join(' ')).includes(q)) return false;
         return true;
     }).sort((a, b) => {
-        const orden = { malo: 0, novedad: 1, bueno: 2 };
-        return (orden[a.estado] - orden[b.estado]) || String(a.codigo || a.nombre).localeCompare(String(b.codigo || b.nombre), 'es', { numeric: true });
+        const orden: Record<EstadoEquipo, number> = { malo: 0, novedad: 1, bueno: 2 };
+        return (orden[a.estado || 'bueno'] - orden[b.estado || 'bueno']) || String(a.codigo || a.nombre).localeCompare(String(b.codigo || b.nombre), 'es', { numeric: true });
     });
 });
 const conteo = computed(() => {
@@ -61,25 +64,26 @@ const conteo = computed(() => {
     const n = eqs.value.length;
     return filtrados.value.length === n ? `${n} equipo${n === 1 ? '' : 's'}` : `${filtrados.value.length} de ${n} equipos`;
 });
-const abiertosDe = (id) => inv.value.reportes.filter(r => r.equipoId === id && r.estado !== 'resuelto').length;
+const abiertosDe = (id: string) => inv.value.reportes.filter(r => r.equipoId === id && r.estado !== 'resuelto').length;
 
 // ---------- Ventanas ----------
-const modal = ref(null);   // 'equipo' | 'reporte' | 'resolver' | null
-async function abrir(m) {
+type Ventana = 'equipo' | 'reporte' | 'resolver';
+const modal = ref<Ventana | null>(null);
+async function abrir(m: Ventana) {
     if (modal.value === m) { modal.value = null; await nextTick(); }   // por si algo externo la cerró
     modal.value = m; document.body.classList.add('overflow-hidden');
 }
 function cerrar() { modal.value = null; document.body.classList.remove('overflow-hidden'); }
 
 // Acciones en curso (muestran "Un momento…" en el botón)
-const ocupado = reactive({});
-async function conOcupado(k, fn) {
+const ocupado = reactive<Record<string, boolean>>({});
+async function conOcupado<T>(k: string, fn: () => Promise<T>): Promise<T> {
     ocupado[k] = true;
     try { return await fn(); } finally { delete ocupado[k]; }
 }
 
-async function accion(acc, id) {
-    const eq = eqs.value.find(e => e.id === id);
+async function accion(acc: string, id: string) {
+    const eq = eqs.value.find(e => e.id === id) as EquipoInv;
     try {
         if (acc === 'reportar') return abrirReporte(eq);
         if (acc === 'editar') return abrirEquipo(eq);
@@ -94,24 +98,24 @@ async function accion(acc, id) {
             if (!confirm('¿Borrar este reporte? Úsalo solo si el reporte es un error.')) return;
             await conOcupado('borrarRep:' + id, () => apiInventario('eliminarReporte', { reporteId: id }, true));
         }
-    } catch (e) { showAlert('No se pudo completar', e.message, true); }
+    } catch (e) { showAlert('No se pudo completar', (e as Error).message, true); }
 }
 
 // ---------- Agregar / editar equipo ----------
-const editando = ref(null);
-const form = reactive({ nombre: '', codigo: '', categoria: 'Cámaras', marca: '', referencia: '', serie: '', ubicacion: '', cantidad: 1, fechaIngreso: '', estado: 'bueno', enUso: true, observaciones: '' });
+const editando = ref<EquipoInv | null>(null);
+const form = reactive({ nombre: '', codigo: '', categoria: 'Cámaras', marca: '', referencia: '', serie: '', ubicacion: '', cantidad: 1, fechaIngreso: '', estado: 'bueno' as EstadoEquipo, enUso: true, observaciones: '' });
 let codigoAuto = '';
-const nombreInput = ref(null);
+const nombreInput = ref<HTMLInputElement | null>(null);
 const categoriasForm = computed(() => { const cs = INV_CATEGORIAS.map(c => c.n); if (form.categoria && !cs.includes(form.categoria)) cs.push(form.categoria); return cs; });
 const ubicaciones = computed(() => [...new Set(eqs.value.map(x => x.ubicacion).filter(Boolean))]);
-function siguienteCodigo(categoria) {
+function siguienteCodigo(categoria: string | undefined) {
     const pre = catDe(categoria).p;
-    const nums = eqs.value.map(e => String(e.codigo || '').toUpperCase().match(new RegExp('^' + pre + '-(\\d+)$'))).filter(Boolean).map(m => +m[1]);
+    const nums = eqs.value.map(e => String(e.codigo || '').toUpperCase().match(new RegExp('^' + pre + '-(\\d+)$'))).filter((m): m is RegExpMatchArray => !!m).map(m => +m[1]);
     return `${pre}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(2, '0')}`;
 }
-function abrirEquipo(eq) {
+function abrirEquipo(eq?: EquipoInv) {
     editando.value = eq || null;
-    const e = eq || { categoria: 'Cámaras', cantidad: 1, estado: 'bueno', enUso: true, fechaIngreso: hoyCO() };
+    const e: Partial<EquipoInv> = eq || { categoria: 'Cámaras', cantidad: 1, estado: 'bueno', enUso: true, fechaIngreso: hoyCO() };
     Object.assign(form, {
         nombre: e.nombre ?? '', marca: e.marca ?? '', referencia: e.referencia ?? '', serie: e.serie ?? '', ubicacion: e.ubicacion ?? '',
         cantidad: e.cantidad || 1, fechaIngreso: e.fechaIngreso ?? '', observaciones: e.observaciones ?? '',
@@ -137,15 +141,15 @@ async function guardarEquipo() {
     try {
         await conOcupado('guardar', () => apiInventario('guardarEquipo', { equipo }, true));
         cerrar();
-    } catch (e) { showAlert('No se pudo guardar', e.message, true); }
+    } catch (e) { showAlert('No se pudo guardar', (e as Error).message, true); }
 }
 
 // ---------- Reportar novedad (cualquier miembro) ----------
-const reportando = ref(null);
+const reportando = ref<EquipoInv | null>(null);
 const rep = reactive({ autor: '', otro: '', texto: '', codigo: '' });
-const otroInput = ref(null);
-const nombresEquipo = ref([]);
-function abrirReporte(eq) {
+const otroInput = ref<HTMLInputElement | null>(null);
+const nombresEquipo = ref<string[]>([]);
+function abrirReporte(eq: EquipoInv | undefined) {
     if (!eq) return;
     reportando.value = eq;
     nombresEquipo.value = [...new Set((puente.miembros() || []).filter(m => m.activo && String(m.nombre || '').trim()).map(m => m.nombre.trim()))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -162,25 +166,26 @@ async function enviarReporte() {
     if (autor.length < 2) { showAlert('Falta tu nombre', 'Elige tu nombre de la lista (o escríbelo).', true); return; }
     if (texto.length < 3) { showAlert('Falta la novedad', 'Describe qué le pasa al equipo.', true); return; }
     if (!codigo) { showAlert('Falta el código', 'Escribe el código del grupo. Si no lo tienes, pídeselo al líder del equipo.', true); return; }
-    const eq = reportando.value;
+    const eq = reportando.value as EquipoInv;
     try {
         await conOcupado('reporte', () => apiInventario('reportar', { equipoId: eq.id, autor, texto, codigo }));
         guardarLS('inv_autor', autor); guardarLS('inv_codigo', codigo);
         cerrar();
         showAlert('¡Reporte enviado!', `Gracias, ${autor}. La novedad de «${eq.nombre}» quedó registrada y el administrador fue avisado.`);
     } catch (e) {
-        if (/código/i.test(e.message)) guardarLS('inv_codigo', '');
-        showAlert('No se pudo enviar', e.message, true);
+        const msg = (e as Error).message;
+        if (/código/i.test(msg)) guardarLS('inv_codigo', '');
+        showAlert('No se pudo enviar', msg, true);
     }
 }
 
 // ---------- Resolver novedad (administrador) ----------
-const resolviendo = ref(null);
-const res = reactive({ nota: '', estado: 'bueno', otrosAbiertos: 0, equipo: {} });
-function abrirResolver(r) {
+const resolviendo = ref<ReporteInv | null>(null);
+const res = reactive({ nota: '', estado: 'bueno' as EstadoEquipo, otrosAbiertos: 0, equipo: {} as Partial<EquipoInv> });
+function abrirResolver(r: ReporteInv | undefined) {
     if (!r) return;
     resolviendo.value = r;
-    const eq = eqs.value.find(e => e.id === r.equipoId) || {};
+    const eq: Partial<EquipoInv> = eqs.value.find(e => e.id === r.equipoId) || {};
     res.equipo = eq;
     res.otrosAbiertos = inv.value.reportes.filter(x => x.equipoId === r.equipoId && x.estado !== 'resuelto' && x.id !== r.id).length;
     res.nota = '';
@@ -189,18 +194,18 @@ function abrirResolver(r) {
 }
 async function confirmarResolver() {
     try {
-        await conOcupado('resolver', () => apiInventario('resolverReporte', { reporteId: resolviendo.value.id, nota: res.nota.trim(), estadoFinal: res.estado }, true));
+        await conOcupado('resolver', () => apiInventario('resolverReporte', { reporteId: resolviendo.value!.id, nota: res.nota.trim(), estadoFinal: res.estado }, true));
         cerrar();
-    } catch (e) { showAlert('No se pudo guardar', e.message, true); }
+    } catch (e) { showAlert('No se pudo guardar', (e as Error).message, true); }
 }
 
 // ---------- Avisos de nuevas novedades en el celular del administrador ----------
 const avisosVisible = computed(() => admin.value && !!estado.pushVapid);
-const avisosActivo = ref(null);   // null = consultando
+const avisosActivo = ref<boolean | null>(null);   // null = consultando
 async function refrescarAvisos() {
     if (!avisosVisible.value) return;
     let activo = false;
-    if (puente.pushActivo()) { try { activo = !!(await apiInventario('estado', { dispositivoId: puente.pushIdGuardado() }, true)).avisosEnEsteDispositivo; } catch (e) {} }
+    if (puente.pushActivo()) { try { activo = !!(await apiInventario('estado', { dispositivoId: puente.pushIdGuardado() }, true)).avisosEnEsteDispositivo; } catch (e) { /* sin respuesta: se muestra como inactivo */ } }
     avisosActivo.value = activo;
 }
 watch(() => [estado.usuario, estado.pushVapid, estado.pushCambio], refrescarAvisos, { immediate: true });
@@ -209,7 +214,7 @@ async function activarAvisos() {
     try {
         await conOcupado('avisos', () => apiInventario('registrarAvisos', { dispositivoId: puente.pushIdGuardado() }, true));
         showAlert('Avisos activados', 'Te llegará una notificación a este celular cada vez que alguien reporte una novedad de un equipo.');
-    } catch (e) { showAlert('No se pudieron activar', e.message, true); }
+    } catch (e) { showAlert('No se pudieron activar', (e as Error).message, true); }
     refrescarAvisos();
 }
 
@@ -228,19 +233,19 @@ async function exportarExcel() {
         const filas = equiposParaInforme().map(e => Object.fromEntries(COLUMNAS_INV.map(([k, f]) => [k, f(e)])));
         const hoja = XLSX.utils.json_to_sheet(filas, { header: COLUMNAS_INV.map(c => c[0]) });
         hoja['!cols'] = [10, 28, 18, 14, 16, 14, 14, 9, 14, 13, 8, 40].map(w => ({ wch: w }));
-        hoja['!autofilter'] = { ref: hoja['!ref'] };
+        hoja['!autofilter'] = { ref: hoja['!ref'] as string };
         const libro = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(libro, hoja, 'Equipos');
         XLSX.writeFile(libro, `Inventario de equipos ${hoyCO()}.xlsx`);
-    } catch (e) { showAlert('No se pudo exportar', e.message, true); }
+    } catch (e) { showAlert('No se pudo exportar', (e as Error).message, true); }
 }
 function imprimir() {
     if (!eqs.value.length) { showAlert('Sin equipos', 'Aún no hay equipos para el informe.', true); return; }
     const lista = equiposParaInforme();
-    const n = (k) => lista.filter(e => e.estado === k).length;
+    const n = (k: EstadoEquipo) => lista.filter(e => e.estado === k).length;
     const [y, m, d] = hoyCO().split('-');
     // #inv-print está en index.html (hijo directo de <body>, necesario para la hoja de impresión)
-    document.getElementById('inv-print').innerHTML = `
+    (document.getElementById('inv-print') as HTMLElement).innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #ea580c;padding-bottom:6px;margin-bottom:10px">
             <div><div style="font-size:11px;font-weight:800;color:#c2410c;letter-spacing:.05em">MMM BOSTON MEDELLÍN · COMUNICACIONES</div>
             <div style="font-size:22px;font-weight:800">Inventario de equipos</div></div>
@@ -304,8 +309,8 @@ onMounted(() => { window.cerrarModalInv = () => cerrar(); });
     <div class="flex items-center justify-between gap-2 mb-3">
         <p id="inv-conteo" class="text-sm font-bold text-slate-500">{{ conteo }}</p>
         <div class="inline-flex bg-white border border-orange-200 rounded-full p-1" role="group" aria-label="Forma de ver el inventario">
-            <button type="button" data-vista="tarjetas" class="inv-vista-btn" :aria-pressed="String(vista === 'tarjetas')" title="Ver en tarjetas" @click="elegirVista('tarjetas')"><i class="fa-solid fa-grip"></i><span>Tarjetas</span></button>
-            <button type="button" data-vista="lista" class="inv-vista-btn" :aria-pressed="String(vista === 'lista')" title="Ver en lista" @click="elegirVista('lista')"><i class="fa-solid fa-list"></i><span>Lista</span></button>
+            <button type="button" data-vista="tarjetas" class="inv-vista-btn" :aria-pressed="vista === 'tarjetas' ? 'true' : 'false'" title="Ver en tarjetas" @click="elegirVista('tarjetas')"><i class="fa-solid fa-grip"></i><span>Tarjetas</span></button>
+            <button type="button" data-vista="lista" class="inv-vista-btn" :aria-pressed="vista === 'lista' ? 'true' : 'false'" title="Ver en lista" @click="elegirVista('lista')"><i class="fa-solid fa-list"></i><span>Lista</span></button>
         </div>
     </div>
 
@@ -315,10 +320,10 @@ onMounted(() => { window.cerrarModalInv = () => cerrar(); });
             <span>Código</span><span>Equipo</span><span>Marca · Referencia</span><span>Ubicación</span><span>Cant.</span><span>Estado</span><span>Uso</span><span></span>
         </div>
         <div v-for="e in filtrados" :key="e.id" :class="abiertosLista.has(e.id) ? 'bg-orange-50/60' : ''">
-            <button type="button" :data-fila="e.id" class="inv-fila-cab" :aria-expanded="String(abiertosLista.has(e.id))" @click="alternarFila(e.id)">
+            <button type="button" :data-fila="e.id" class="inv-fila-cab" :aria-expanded="abiertosLista.has(e.id) ? 'true' : 'false'" @click="alternarFila(e.id)">
                 <span :class="`text-[11px] font-extrabold ${e.codigo ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-400'} rounded px-1.5 py-0.5 justify-self-start`">{{ e.codigo || '—' }}</span>
                 <span class="min-w-0">
-                    <span class="block font-bold text-slate-800 truncate"><i :class="`fa-solid ${catDe(e.categoria).i} text-orange-400 mr-1.5 md:hidden`"></i>{{ e.nombre }}<template v-if="e.cantidad > 1">{{ ' ' }}<span class="text-xs text-slate-500 md:hidden">× {{ e.cantidad }}</span></template></span>
+                    <span class="block font-bold text-slate-800 truncate"><i :class="`fa-solid ${catDe(e.categoria).i} text-orange-400 mr-1.5 md:hidden`"></i>{{ e.nombre }}<template v-if="(e.cantidad || 1) > 1">{{ ' ' }}<span class="text-xs text-slate-500 md:hidden">× {{ e.cantidad }}</span></template></span>
                     <span class="block text-xs text-slate-500 truncate">{{ e.categoria || 'Otros' }}<template v-if="abiertosDe(e.id)">{{ ' · ' }}<span class="text-amber-700 font-bold"><i class="fa-solid fa-triangle-exclamation"></i> {{ abiertosDe(e.id) }} novedad{{ abiertosDe(e.id) === 1 ? '' : 'es' }}</span></template></span>
                 </span>
                 <span class="md-col text-sm text-slate-600 truncate"><template v-if="e.marca || e.referencia">{{ [e.marca, e.referencia].filter(Boolean).join(' · ') }}</template><span v-else class="text-slate-300">—</span></span>

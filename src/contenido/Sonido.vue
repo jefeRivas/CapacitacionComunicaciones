@@ -1,6 +1,6 @@
 <!-- Módulo de Sonido (consola X32). Contenido fijo: se edita aquí directamente. -->
-<script setup>
-const abrir = (t) => window.openTab(t);
+<script setup lang="ts">
+const abrir = (t: string) => window.openTab(t);
 </script>
 
 <template>

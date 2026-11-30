@@ -1,13 +1,14 @@
 <!-- Pestaña Solución de Problemas: lista editable desde Configurar, con buscador. -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed } from 'vue';
-import { estado } from '../estado.js';
+import { estado } from '../estado.ts';
+import type { Problema } from '../tipos.ts';
 
 const buscar = ref('');
 // Texto de cada fila tal como se lee en pantalla (para buscar en problema, causas y qué revisar)
-const textoFila = (p) => [p.problema, p.causas, p.revisar].map(t => String(t ?? '').replace(/\s+/g, ' ').trim()).join('\t').toLowerCase();
+const textoFila = (p: Problema) => [p.problema, p.causas, p.revisar].map(t => String(t ?? '').replace(/\s+/g, ' ').trim()).join('\t').toLowerCase();
 const q = computed(() => buscar.value.trim().toLowerCase());
-const visible = (p) => !q.value || textoFila(p).includes(q.value);
+const visible = (p: Problema) => !q.value || textoFila(p).includes(q.value);
 const visibles = computed(() => estado.problemas.filter(visible).length);
 </script>
 

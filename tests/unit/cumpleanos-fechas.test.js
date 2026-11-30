@@ -1,7 +1,7 @@
-// Lógica de fechas de cumpleaños, tal cual está en src/util/fechas.js y src/programacion/cumpleanos.js
-const fs = require('fs'); const assert = require('assert'); const path = require('path');
-const leer = (...p) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', ...p), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const f = new Function(leer('util', 'fechas.js') + leer('programacion', 'cumpleanos.js') + '; return { cumpleValido, sumarDias, lunesDe, fechaLarga, cumpleanosDeSemana };')();
+// Lógica de fechas de cumpleaños, tal cual está en src/util/fechas.ts y src/programacion/cumpleanos.ts
+// (Node 22 lee TypeScript directamente: quita los tipos y ejecuta el mismo código que usa la app)
+const assert = require('assert');
+const f = { ...require('../../src/util/fechas.ts'), ...require('../../src/programacion/cumpleanos.ts') };
 const pass = (n, x = '') => console.log('PASS ' + n + (x ? ' -> ' + x : ''));
 const m = (nombre, cumple, activo = true) => ({ nombre, cumple, activo });
 const sinId = (l) => l.map(({ nombre, fecha }) => ({ nombre, fecha }));

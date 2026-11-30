@@ -1,23 +1,29 @@
 <!-- Ventana de Configuración del administrador: programación de la semana, equipo, problemas y eventos.
      Trabaja sobre una copia (borrador) de los datos; nada se guarda hasta tocar «Guardar Cambios». -->
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed, nextTick } from 'vue';
-import { estado, puente } from '../estado.js';
-import { haySesion } from '../firebase.js';
-import { showAlert } from '../ui/alerta.js';
-import { joinEs } from '../util/texto.js';
-import { MESES, hoyColombia, fechaLarga } from '../util/fechas.js';
-import { DIAS_MES, cumpleValido, cumpleDe, cumpleanosDeSemana, cumpleanosAMostrar, textoSemanaCumple } from '../programacion/cumpleanos.js';
-import { DIAS_SERVICIO, diaDeColumna, diasDe, disponibleEn } from '../programacion/dias.js';
-import { inicioEvento } from '../programacion/eventos.js';
-import { calcularAsignacion, diasServidos } from '../programacion/asignacion.js';
-import { apiInventario } from '../inventario/api.js';
-import { felicitarAhora, enviarAvisoEvento } from './avisos.js';
-import { panelConfig } from './panel.js';
+import { estado, puente } from '../estado.ts';
+import { haySesion } from '../firebase.ts';
+import { showAlert } from '../ui/alerta.ts';
+import { joinEs } from '../util/texto.ts';
+import { MESES, hoyColombia, fechaLarga } from '../util/fechas.ts';
+import { DIAS_MES, cumpleValido, cumpleDe, cumpleanosDeSemana, cumpleanosAMostrar, textoSemanaCumple } from '../programacion/cumpleanos.ts';
+import { DIAS_SERVICIO, diaDeColumna, diasDe, disponibleEn } from '../programacion/dias.ts';
+import { inicioEvento } from '../programacion/eventos.ts';
+import { calcularAsignacion, diasServidos } from '../programacion/asignacion.ts';
+import { apiInventario } from '../inventario/api.ts';
+import { felicitarAhora, enviarAvisoEvento } from './avisos.ts';
+import { panelConfig } from './panel.ts';
+import type { Miembro, Problema, Evento, Semana, Rol } from '../tipos.ts';
 
-const modal = ref(null);
+// Miembro en edición: con el día y el mes del cumpleaños tal como están en las listas (pueden estar a medio elegir)
+type MiembroUI = Miembro & { uiDia: string; uiMes: string };
+type NotaUI = { k: number; texto: string; conIcono: boolean };
+
+const modal = ref<HTMLElement | null>(null);
 const tab = ref('prog');
-const TABS = [
+type Tab = { n: string; i: string; t: string; base: string };
+const TABS: Tab[] = [
     { n: 'prog', i: 'fa-regular fa-calendar-days', t: 'Programación', base: '' },
     { n: 'equipo', i: 'fa-solid fa-users', t: 'Equipo', base: ' hover:text-orange-600' },
     { n: 'problemas', i: 'fa-solid fa-screwdriver-wrench', t: 'Problemas', base: ' hover:text-orange-600' },
@@ -28,23 +34,23 @@ const TABS = [
 const titulo = ref('');
 const dias = reactive(['', '', '']);            // nombres de los días tal como se escriben
 const diasAplicados = reactive(['', '', '']);   // los mismos, ya confirmados (al terminar de escribir): filtran las listas
-const roles = ref([]);                          // roles de la programación (rol, icono)
-const equipo = ref([]);                         // copia editable de los miembros
-const sel = ref([]);                            // sel[rol][día] = '' | idMiembro | 'legacy:Nombre'
-const problemas = ref([]);
-const eventos = ref([]);
-const notas = ref([]);                          // [{ k, texto, conIcono }]
+const roles = ref<{ rol: string; icono: string }[]>([]);                          // roles de la programación (rol, icono)
+const equipo = ref<MiembroUI[]>([]);                         // copia editable de los miembros
+const sel = ref<string[][]>([]);                            // sel[rol][día] = '' | idMiembro | 'legacy:Nombre'
+const problemas = ref<Problema[]>([]);
+const eventos = ref<Evento[]>([]);
+const notas = ref<NotaUI[]>([]);                          // [{ k, texto, conIcono }]
 const notificar = ref(true);
-const ocupado = reactive({});                   // botones con una acción en curso
+const ocupado = reactive<Record<string, boolean>>({});                   // botones con una acción en curso
 const codigo = ref('');
-const codigoEstado = ref(null);                 // { cls, i, texto }
+const codigoEstado = ref<{ cls: string; i?: string; texto: string } | null>(null);                 // { cls, i, texto }
 let nLlave = 0;
 const llave = () => ++nLlave;
-const nuevoId = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 1000);
-const copia = (v) => JSON.parse(JSON.stringify(v));
+const nuevoId = (p: string) => p + Date.now().toString(36) + Math.floor(Math.random() * 1000);
+const copia = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const admin = computed(() => haySesion(estado.usuario));
 const roleNames = () => roles.value.map(r => r.rol);
-const conDiaUI = (m) => { const c = cumpleDe(m); m.uiDia = c.d ? String(c.d) : ''; m.uiMes = c.m ? String(c.m) : ''; return m; };
+const conDiaUI = (miembro: Miembro): MiembroUI => { const m = miembro as MiembroUI; const c = cumpleDe(m); m.uiDia = c.d ? String(c.d) : ''; m.uiMes = c.m ? String(c.m) : ''; return m; };
 
 function cargar() {
     const s = estado.semana;
@@ -71,20 +77,20 @@ function cargar() {
 // ---- Abrir / cerrar / pestañas ----
 function abrir() {
     cargar(); tab.value = 'prog';
-    modal.value.classList.add('open'); document.body.classList.add('overflow-hidden');
+    modal.value!.classList.add('open'); document.body.classList.add('overflow-hidden');
 }
-function cerrar() { modal.value.classList.remove('open'); document.body.classList.remove('overflow-hidden'); }
-Object.assign(panelConfig, { abrir, cerrar, pestana: (t) => { tab.value = t; } });
-const claseTab = (t) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-orange-500 text-orange-600' : 'border-transparent text-slate-500'}`;
+function cerrar() { modal.value!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); }
+Object.assign(panelConfig, { abrir, cerrar, pestana: (t: string) => { tab.value = t; } });
+const claseTab = (t: Tab) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-orange-500 text-orange-600' : 'border-transparent text-slate-500'}`;
 
 // ---- Días de servicio ----
-const diaCol = (d) => diaDeColumna(diasAplicados[d], d);
-const disponible = (m, d) => disponibleEn(m, diaCol(d));
-const escribirDia = (i, v) => { dias[i] = v; };
+const diaCol = (d: number) => diaDeColumna(diasAplicados[d], d);
+const disponible = (m: Miembro, d: number) => disponibleEn(m, diaCol(d));
+const escribirDia = (i: number, v: string) => { dias[i] = v; };
 const aplicarDias = () => { for (let i = 0; i < 3; i++) diasAplicados[i] = dias[i]; };
 
 // ---- Listas desplegables de la programación ----
-function opciones(rIdx, dIdx) {
+function opciones(rIdx: number, dIdx: number) {
     const role = roles.value[rIdx].rol;
     const current = sel.value[rIdx][dIdx];
     // Miembros ya asignados en OTRO rol ese mismo día
@@ -102,26 +108,26 @@ function opciones(rIdx, dIdx) {
         else {
             const m = equipo.value.find(x => x.id === current);
             label = m ? m.nombre + (!m.activo ? ' (inactivo)' : !m.skills.includes(role) ? ' (sin habilidad de ' + role + ')'
-                : !disponible(m, dIdx) ? ' (no puede servir el ' + diaCol(dIdx).l.toLowerCase() + ')' : ' (ya asignado en otro rol)') : '';
+                : !disponible(m, dIdx) ? ' (no puede servir el ' + diaCol(dIdx)!.l.toLowerCase() + ')' : ' (ya asignado en otro rol)') : '';
         }
         if (label) ops.push({ v: current, t: '⚠ ' + label, s: true });
     }
     return ops;
 }
-const elegir = (r, d, v) => { sel.value[r][d] = v; };
+const elegir = (r: number, d: number, v: string) => { sel.value[r][d] = v; };
 
 // ---- Asignación automática ----
 function asignarAutomaticamente() {
     const hayAlgo = sel.value.some(row => row.some(Boolean));
     if (hayAlgo && !confirm('Se reemplazarán los participantes que ya están en la programación. ¿Continuar?')) return;
     // Semana anterior: si cambiaste el título, es la que está guardada; si no, la copia guardada de la semana previa.
-    const guardada = estado.dbRaw.semana || estado.semana || {};
+    const guardada: Partial<Semana> = estado.dbRaw.semana || estado.semana || {};
     const tit = titulo.value.trim();
     const esNueva = tit && tit !== String(guardada.titulo || '').trim();
-    const anterior = esNueva ? guardada : (guardada.anterior || null);
-    const previo = anterior ? diasServidos(anterior, equipo.value) : {};
+    const anterior: { titulo?: string; roles?: Pick<Rol, 'personas' | 'ids'>[] } | null = esNueva ? guardada : (guardada.anterior || null);
+    const previo = anterior ? diasServidos({ roles: anterior.roles || [] }, equipo.value) : {};
 
-    const slots = [], candidatos = [];
+    const slots: { r: number; d: number }[] = [], candidatos: string[][] = [];
     roles.value.forEach((r, rIdx) => [0, 1, 2].forEach(d => {
         slots.push({ r: rIdx, d });
         candidatos.push(equipo.value.filter(m => m.nombre.trim() && m.activo && m.skills.includes(r.rol) && disponible(m, d)).map(m => m.id));
@@ -129,8 +135,8 @@ function asignarAutomaticamente() {
     const res = calcularAsignacion(slots, candidatos, previo);
     slots.forEach((x, i) => { sel.value[x.r][x.d] = res.sel[i] || ''; });
 
-    const nombre = (id) => (equipo.value.find(m => m.id === id) || {}).nombre || id;
-    const diaN = (d) => dias[d].trim() || ('Día ' + (d + 1));
+    const nombre = (id: string) => (equipo.value.find(m => m.id === id) || { nombre: '' }).nombre || id;
+    const diaN = (d: number) => dias[d].trim() || ('Día ' + (d + 1));
     let msg = `Se llenaron ${slots.length - res.vacios} de ${slots.length} puestos.`;
     if (res.vacios) {
         const faltan = slots.map((x, i) => res.sel[i] ? null : `${roles.value[x.r].rol} – ${diaN(x.d)}`).filter(Boolean);
@@ -148,32 +154,32 @@ function asignarAutomaticamente() {
 const cumpleHoy = computed(() => cumpleanosDeSemana(hoyColombia(), equipo.value, 1));
 const previa = computed(() => cumpleanosAMostrar(equipo.value));
 const sinFecha = computed(() => equipo.value.filter(m => String(m.nombre || '').trim() && !cumpleValido(m.cumple)).length);
-const esHoy = (m) => cumpleanosDeSemana(hoyColombia(), [m], 1).length > 0;
-function cambioCumple(m) {
+const esHoy = (m: Miembro) => cumpleanosDeSemana(hoyColombia(), [m], 1).length > 0;
+function cambioCumple(m: MiembroUI) {
     const d = +m.uiDia, mm = +m.uiMes;
     if (d && mm && d > DIAS_MES[mm - 1]) m.uiDia = String(DIAS_MES[mm - 1]);
     const dd = +m.uiDia;
     m.cumple = dd && mm ? `${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}` : '';
 }
-const quitarCumple = (m) => { m.cumple = ''; m.uiDia = ''; m.uiMes = ''; };
-const enCurso = (k) => !!ocupado[k];
-const marcar = (k) => () => { ocupado[k] = true; return () => { delete ocupado[k]; }; };
+const quitarCumple = (m: MiembroUI) => { m.cumple = ''; m.uiDia = ''; m.uiMes = ''; };
+const enCurso = (k: string) => !!ocupado[k];
+const marcar = (k: string) => () => { ocupado[k] = true; return () => { delete ocupado[k]; }; };
 const felicitarHoy = () => felicitarAhora(cumpleHoy.value, marcar('cumpleHoy'));
-const felicitarMiembro = (m) => felicitarAhora([{ id: m.id, nombre: m.nombre.trim() }], marcar('fel:' + m.id));
+const felicitarMiembro = (m: Miembro) => felicitarAhora([{ id: m.id, nombre: m.nombre.trim() }], marcar('fel:' + m.id));
 
 // ---- Equipo ----
-async function enfocarUltimo(selector) {
+async function enfocarUltimo(selector: string) {
     await nextTick();
-    const inputs = modal.value.querySelectorAll(selector);
+    const inputs = modal.value!.querySelectorAll<HTMLElement>(selector);
     if (inputs.length) { const last = inputs[inputs.length - 1]; last.focus(); last.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }
 function addMember() {
     equipo.value.push({ id: nuevoId('m'), nombre: '', activo: true, skills: [], dias: DIAS_SERVICIO.map(d => d.k), uiDia: '', uiMes: '' });
     enfocarUltimo('#cfg-equipo-container input[type=text]');
 }
-function cambiarSkill(m, rn, on) { m.skills = roleNames().filter(x => x === rn ? on : m.skills.includes(x)); }
-function cambiarDia(m, k, on) { const ds = diasDe(m); m.dias = DIAS_SERVICIO.map(d => d.k).filter(x => x === k ? on : ds.includes(x)); }
-function quitarMiembro(idx) {
+function cambiarSkill(m: Miembro, rn: string, on: boolean) { m.skills = roleNames().filter(x => x === rn ? on : m.skills.includes(x)); }
+function cambiarDia(m: Miembro, k: string, on: boolean) { const ds = diasDe(m); m.dias = DIAS_SERVICIO.map(d => d.k).filter(x => x === k ? on : ds.includes(x)); }
+function quitarMiembro(idx: number) {
     const m = equipo.value[idx];
     if (!confirm('¿Eliminar a ' + (m.nombre || 'este miembro') + ' del equipo? También se quitará de la programación.')) return;
     sel.value = sel.value.map(row => row.map(v => v === m.id ? '' : v));
@@ -186,27 +192,27 @@ function addProblema() {
     problemas.value.push({ id: nuevoId('p'), problema: '', causas: '', revisar: '' });
     enfocarUltimo('#cfg-problemas-container .p-titulo');
 }
-function quitarProblema(idx) {
+function quitarProblema(idx: number) {
     if (!confirm('¿Eliminar «' + (problemas.value[idx].problema || 'este problema') + '» de la lista?')) return;
     problemas.value.splice(idx, 1);
 }
 
 // ---- Eventos ----
 const INP = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none bg-white';
-const pasado = (e) => { const t = inicioEvento(e); return Number.isFinite(t) && t < Date.now(); };
+const pasado = (e: Evento) => { const t = inicioEvento(e); return Number.isFinite(t) && t < Date.now(); };
 function addEvento() {
     eventos.value.push({ id: nuevoId('e'), titulo: '', fecha: '', hora: '', descripcion: '' });
     enfocarUltimo('#cfg-eventos-container .ev-titulo');
 }
-function quitarEvento(idx) {
+function quitarEvento(idx: number) {
     if (!confirm('¿Eliminar el evento «' + (eventos.value[idx].titulo || 'sin nombre') + '»?')) return;
     eventos.value.splice(idx, 1);
 }
-const avisarEvento = (e) => enviarAvisoEvento(e, marcar('ev:' + e.id));
+const avisarEvento = (e: Evento) => enviarAvisoEvento(e, marcar('ev:' + e.id));
 
 // ---- Notas ----
 const addCfgNote = () => notas.value.push({ k: llave(), texto: '', conIcono: true });
-const quitarNota = (n) => { notas.value = notas.value.filter(x => x !== n); };
+const quitarNota = (n: NotaUI) => { notas.value = notas.value.filter(x => x !== n); };
 
 // ---- Código del grupo para reportar novedades del inventario ----
 async function consultarCodigo() {
@@ -217,7 +223,7 @@ async function consultarCodigo() {
         codigoEstado.value = r.codigoDefinido
             ? { cls: 'text-emerald-700', i: 'fa-circle-check', texto: 'Hay un código definido.' }
             : { cls: 'text-amber-700', i: 'fa-triangle-exclamation', texto: 'Aún no hay código: los miembros no pueden reportar hasta que lo definas.' };
-    } catch (e) { codigoEstado.value = { cls: 'text-slate-400', texto: 'No se pudo consultar el código (' + e.message + ')' }; }
+    } catch (e) { codigoEstado.value = { cls: 'text-slate-400', texto: 'No se pudo consultar el código (' + (e as Error).message + ')' }; }
 }
 async function guardarCodigo() {
     const c = codigo.value.trim();
@@ -229,7 +235,7 @@ async function guardarCodigo() {
         codigo.value = '';
         consultarCodigo();
         showAlert('Código guardado', `El nuevo código para reportar novedades es «${c}». Compártelo con el grupo; el anterior deja de funcionar.`);
-    } catch (e) { fin(); showAlert('No se pudo guardar el código', e.message, true); }
+    } catch (e) { fin(); showAlert('No se pudo guardar el código', (e as Error).message, true); }
 }
 
 // ---- Guardar ----
@@ -247,10 +253,10 @@ async function guardar() {
         dias: DIAS_SERVICIO.map(d => d.k).filter(k => diasDe(m).includes(k)),
         cumple: cumpleValido(m.cumple) ? m.cumple : ''
     }));
-    const nameOf = (id) => (miembros.find(m => m.id === id) || {}).nombre || '';
+    const nameOf = (id: string) => (miembros.find(m => m.id === id) || { nombre: '' }).nombre || '';
 
     // --- Armar programación ---
-    const nuevaSemana = {
+    const nuevaSemana: Semana = {
         titulo: titulo.value,
         dias: [0, 1, 2].map(i => dias[i]),
         roles: roles.value.map((r, rIdx) => ({
@@ -344,13 +350,13 @@ async function guardar() {
                         <thead>
                             <tr>
                                 <th class="w-1/4">Roles \ Días ➡️</th>
-                                <th v-for="i in [0, 1, 2]" :key="i"><input :id="'cfg-dia-' + i" type="text" :value="dias[i]" class="w-full border border-slate-300 p-1.5 rounded text-center font-bold" :placeholder="'Día ' + (i + 1)" @input="escribirDia(i, $event.target.value)" @change="aplicarDias"></th>
+                                <th v-for="i in [0, 1, 2]" :key="i"><input :id="'cfg-dia-' + i" type="text" :value="dias[i]" class="w-full border border-slate-300 p-1.5 rounded text-center font-bold" :placeholder="'Día ' + (i + 1)" @input="escribirDia(i, ($event.target as HTMLInputElement).value)" @change="aplicarDias"></th>
                             </tr>
                         </thead>
                         <tbody id="cfg-roles-body">
                             <tr v-for="(r, rIdx) in roles" :key="rIdx">
                                 <td class="py-2 font-semibold text-slate-700 whitespace-nowrap"><i :class="`fa-solid ${r.icono} text-slate-400 mr-2 w-4`"></i> {{ r.rol }}</td>
-                                <td v-for="i in [0, 1, 2]" :key="i" class="py-2 px-1"><select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-1.5 rounded text-sm focus:ring-1 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, $event.target.value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select></td>
+                                <td v-for="i in [0, 1, 2]" :key="i" class="py-2 px-1"><select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-1.5 rounded text-sm focus:ring-1 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select></td>
                             </tr>
                         </tbody>
                     </table>
@@ -360,12 +366,12 @@ async function guardar() {
                         <div v-for="i in [0, 1, 2]" :key="i" class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
                             <div class="bg-orange-100 px-3 py-2 flex items-center gap-2">
                                 <i class="fa-regular fa-calendar text-orange-600"></i>
-                                <input type="text" :data-d="i" :value="dias[i]" :placeholder="'Día ' + (i + 1)" class="cfg-dia-m flex-1 min-w-0 border border-orange-200 bg-white p-2 rounded text-base font-bold text-orange-800 outline-none focus:ring-2 focus:ring-orange-500" @input="escribirDia(i, $event.target.value)" @change="aplicarDias">
+                                <input type="text" :data-d="i" :value="dias[i]" :placeholder="'Día ' + (i + 1)" class="cfg-dia-m flex-1 min-w-0 border border-orange-200 bg-white p-2 rounded text-base font-bold text-orange-800 outline-none focus:ring-2 focus:ring-orange-500" @input="escribirDia(i, ($event.target as HTMLInputElement).value)" @change="aplicarDias">
                             </div>
                             <div class="p-3 space-y-3">
                                 <div v-for="(r, rIdx) in roles" :key="rIdx">
                                     <label class="block text-xs font-bold text-slate-500 uppercase mb-1"><i :class="`fa-solid ${r.icono} text-slate-400 mr-1`"></i> {{ r.rol }}</label>
-                                    <select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, $event.target.value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select>
+                                    <select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select>
                                 </div>
                             </div>
                         </div>
@@ -403,11 +409,11 @@ async function guardar() {
                             </div>
                             <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3">
                                 <span class="text-xs font-bold text-slate-500 uppercase self-center">Habilidades:</span>
-                                <label v-for="rn in roleNames()" :key="rn" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-skill w-4 h-4 accent-orange-500" :value="rn" :checked="m.skills.includes(rn)" @change="cambiarSkill(m, rn, $event.target.checked)"> {{ rn }}</label>
+                                <label v-for="rn in roleNames()" :key="rn" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-skill w-4 h-4 accent-orange-500" :value="rn" :checked="m.skills.includes(rn)" @change="cambiarSkill(m, rn, ($event.target as HTMLInputElement).checked)"> {{ rn }}</label>
                             </div>
                             <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2">
                                 <span class="text-xs font-bold text-slate-500 uppercase self-center">Puede servir:</span>
-                                <label v-for="d in DIAS_SERVICIO" :key="d.k" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-dia w-4 h-4 accent-sky-600" :value="d.k" :checked="diasDe(m).includes(d.k)" @change="cambiarDia(m, d.k, $event.target.checked)"> {{ d.l }}</label>
+                                <label v-for="d in DIAS_SERVICIO" :key="d.k" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-dia w-4 h-4 accent-sky-600" :value="d.k" :checked="diasDe(m).includes(d.k)" @change="cambiarDia(m, d.k, ($event.target as HTMLInputElement).checked)"> {{ d.l }}</label>
                                 <span v-if="diasDe(m).length === 0" class="text-xs font-bold text-amber-600 self-center"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No aparecerá en ningún día</span>
                             </div>
                             <div class="flex flex-wrap items-center gap-2 mt-2">

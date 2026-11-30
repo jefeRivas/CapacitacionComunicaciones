@@ -1,7 +1,7 @@
-// Prueba el algoritmo de asignación automática tal como está en src/programacion/asignacion.js
-const fs = require('fs'); const assert = require('assert');
-const codigo = fs.readFileSync(require('path').join(__dirname, '..', '..', 'src', 'programacion', 'asignacion.js'), 'utf8').replace(/^export /gm, '');
-const calcularAsignacion = new Function(codigo + '; return calcularAsignacion;')();
+// Prueba el algoritmo de asignación automática tal como está en src/programacion/asignacion.ts
+// (Node 22 lee TypeScript directamente: quita los tipos y ejecuta el mismo código que usa la app)
+const assert = require('assert');
+const { calcularAsignacion } = require('../../src/programacion/asignacion.ts');
 const pass = (n, x = '') => console.log('PASS ' + n + (x ? ' -> ' + x : ''));
 
 // Generador pseudoaleatorio reproducible

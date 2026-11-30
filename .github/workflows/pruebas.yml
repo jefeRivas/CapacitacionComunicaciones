@@ -34,7 +34,7 @@ jobs:
       - name: Instalar dependencias de la app
         working-directory: .
         run: npm ci
-      - name: Compilar la app (lo mismo que hace Vercel)
+      - name: Revisar tipos y compilar la app (lo mismo que hace Vercel)
         working-directory: .
         run: npm run build
       - name: Instalar dependencias de prueba

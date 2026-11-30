@@ -1,29 +1,32 @@
 <!-- Módulo de Aportes mensuales (solo administrador): registrar abonos, hermanos, reportes y ajustes,
      más las ventanas de agregar/editar hermano y del certificado. -->
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed, watch, nextTick } from 'vue';
-import { puente } from '../estado.js';
-import { showAlert } from '../ui/alerta.js';
-import { joinEs } from '../util/texto.js';
-import { MESES } from '../util/fechas.js';
-import { triggerDownload } from '../util/lienzo.js';
-import { AP_YEAR_INICIAL, AP_INICIALES } from '../datos/aportes-iniciales.js';
-import { apMesEstado, apUltimo, apTotal, apSimular, fmtMoney, apSlug, apNorm, apFechaCorta, apFechaImg, apParseMonto, apSorted } from './calculo.js';
-import { renderCertImage, renderReportImage, renderRecaudoImage, apBuildBlob, apShareBlob } from './imagenes.js';
-import { ap, iniciarAportes, detenerAportes, apE, apTx, apErr } from './datos.js';
-import { panelAportes } from './panel.js';
+import { puente } from '../estado.ts';
+import { showAlert } from '../ui/alerta.ts';
+import { joinEs } from '../util/texto.ts';
+import { MESES } from '../util/fechas.ts';
+import { triggerDownload } from '../util/lienzo.ts';
+import { AP_YEAR_INICIAL, AP_INICIALES } from '../datos/aportes-iniciales.ts';
+import { apMesEstado, apUltimo, apTotal, apSimular, fmtMoney, apSlug, apNorm, apFechaCorta, apFechaImg, apParseMonto, apSorted } from './calculo.ts';
+import { renderCertImage, renderReportImage, renderRecaudoImage, apBuildBlob, apShareBlob } from './imagenes.ts';
+import { ap, iniciarAportes, detenerAportes, apE, apTx, apErr } from './datos.ts';
+import { panelAportes } from './panel.ts';
+import type { Abono, Hermano } from '../tipos.ts';
+import type { DatosCert, DatosRecaudo, DatosReporte } from './imagenes.ts';
 
-const modal = ref(null), herModal = ref(null), certModal = ref(null);
+const modal = ref<HTMLElement | null>(null), herModal = ref<HTMLElement | null>(null), certModal = ref<HTMLElement | null>(null);
 const tab = ref('reg');
-const TABS = [
+type Tab = { n: string; i: string; t: string; base: string };
+const TABS: Tab[] = [
     { n: 'reg', i: 'fa-hand-holding-dollar', t: 'Registrar', base: '' },
     { n: 'her', i: 'fa-users', t: 'Hermanos', base: ' hover:text-orange-600' },
     { n: 'rep', i: 'fa-chart-column', t: 'Reporte', base: ' hover:text-orange-600' },
     { n: 'set', i: 'fa-sliders', t: 'Ajustes', base: ' hover:text-orange-600' }
 ];
-const claseTab = (t) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-orange-500 text-orange-600' : 'border-transparent text-slate-500'}`;
-const ocupado = reactive({});
-async function conBoton(clave, fn) { ocupado[clave] = true; try { await fn(); } finally { delete ocupado[clave]; } }
+const claseTab = (t: Tab) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-orange-500 text-orange-600' : 'border-transparent text-slate-500'}`;
+const ocupado = reactive<Record<string, boolean>>({});
+async function conBoton(clave: string, fn: () => Promise<void>) { ocupado[clave] = true; try { await fn(); } finally { delete ocupado[clave]; } }
 
 // ---- Datos del año ----
 const yn = computed(() => new Date().getFullYear());
@@ -31,20 +34,20 @@ const cur = computed(() => ap.years[String(yn.value)] || null);
 const tarifa = computed(() => ap.cfg.tarifa || 10000);
 const yearsList = computed(() => Object.keys(ap.years).map(Number).filter(n => n > 0).sort((a, b) => b - a));
 const prevYear = computed(() => yearsList.value.find(y => y < yn.value && (ap.years[y].hermanos || []).length) || null);
-const apGet = (id) => cur.value ? (cur.value.hermanos || []).find(h => h.id === id) : null;
-const mesTxt = (i) => i < 0 ? 'Ninguno' : MESES[i];
+const apGet = (id: string): Hermano | null | undefined => cur.value ? (cur.value.hermanos || []).find(h => h.id === id) : null;
+const mesTxt = (i: number) => i < 0 ? 'Ninguno' : MESES[i];
 
 // ---- Abrir / cerrar ----
 function abrir() {
     iniciarAportes();
     cambiarTab('reg');
-    modal.value.classList.add('open'); document.body.classList.add('overflow-hidden');
+    modal.value!.classList.add('open'); document.body.classList.add('overflow-hidden');
 }
-function cerrar() { modal.value.classList.remove('open'); document.body.classList.remove('overflow-hidden'); formAbierto.value = false; }
+function cerrar() { modal.value!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); formAbierto.value = false; }
 // Clic afuera de una ventana: se cierra (como las demás ventanas de la app)
-const cerrarFuera = (el) => { el.classList.remove('open'); document.body.classList.remove('overflow-hidden'); };
+const cerrarFuera = (el: HTMLElement | null) => { el!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); };
 Object.assign(panelAportes, { abrir, cerrar, detener: detenerAportes });
-function cambiarTab(t) { tab.value = t; if (t === 'set') cargarAjustes(); }
+function cambiarTab(t: string) { tab.value = t; if (t === 'set') cargarAjustes(); }
 
 // ---- Registrar: hermano seleccionado ----
 const sel = ref('');
@@ -68,20 +71,20 @@ const ultimoActivo = computed(() => historial.value.find(a => a.tipo !== 'saldo'
 
 // ---- Abono ----
 const formAbierto = ref(false), monto = ref(''), recibe = ref('');
-const formRef = ref(null);
+const formRef = ref<HTMLElement | null>(null);
 async function mostrarForm() {
     if (!hermano.value) return;
     monto.value = ''; recibe.value = '';
     formAbierto.value = true;
     await nextTick();
-    formRef.value.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    formRef.value!.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
-const rapido = (n) => { monto.value = String(tarifa.value * n); };
+const rapido = (n: number) => { monto.value = String(tarifa.value * n); };
 const previa = computed(() => {
     const h = hermano.value, m = apParseMonto(monto.value);
     if (!h || !m) return null;
     const s = apSimular(h, m, tarifa.value);
-    const txt = (i) => i < 0 ? 'sin aportes' : `${MESES[i]} ${yn.value}`;
+    const txt = (i: number) => i < 0 ? 'sin aportes' : `${MESES[i]} ${yn.value}`;
     return { monto: fmtMoney(m), antes: txt(s.antes), despues: txt(s.despues), cubre: s.cubiertos.length ? joinEs(s.cubiertos.map(i => MESES[i])) : 'ningún mes completo', saldo: s.saldo ? fmtMoney(s.saldo) : '' };
 });
 async function registrar() {
@@ -98,7 +101,7 @@ async function registrar() {
                 const sim = apSimular(hh, m, cfg.tarifa || 10000);
                 hh.meses = sim.meses; hh.saldo = sim.saldo;
                 const n = (cfg.consecutivo || 0) + 1; cfg.consecutivo = n;
-                const a = { id: 'a' + Date.now().toString(36), tipo: 'abono', n, hid: hh.id, nombre: hh.nombre, fecha: new Date().toISOString(), monto: m, recibio: rec, antes: sim.antes, despues: sim.despues, cubiertos: sim.cubiertos, aplic: sim.aplic, saldoAntes: sim.saldoAntes, saldoDespues: sim.saldo, totalDespues: apTotal(hh), anulado: false };
+                const a: Abono = { id: 'a' + Date.now().toString(36), tipo: 'abono', n, hid: hh.id, nombre: hh.nombre, fecha: new Date().toISOString(), monto: m, recibio: rec, antes: sim.antes, despues: sim.despues, cubiertos: sim.cubiertos, aplic: sim.aplic, saldoAntes: sim.saldoAntes, saldoDespues: sim.saldo, totalDespues: apTotal(hh), anulado: false };
                 yd.abonos.push(a);
                 return a;
             });
@@ -107,13 +110,13 @@ async function registrar() {
         } catch (e) { apErr(e, 'No se pudo registrar el abono'); }
     });
 }
-const certDeAbono = (a, anio) => ({ tipo: 'abono', anio, n: a.n, nombre: a.nombre, fecha: a.fecha, monto: a.monto, antes: a.antes, despues: a.despues, cubiertos: a.cubiertos || [], saldo: a.saldoDespues || 0, total: a.totalDespues, recibio: a.recibio, anulado: !!a.anulado });
-function verCert(id) { const a = cur.value && (cur.value.abonos || []).find(x => x.id === id); if (a) mostrarCert(certDeAbono(a, yn.value)); }
+const certDeAbono = (a: Abono, anio: number): DatosCert => ({ tipo: 'abono', anio, n: a.n, nombre: a.nombre, fecha: a.fecha, monto: a.monto, antes: a.antes, despues: a.despues, cubiertos: a.cubiertos || [], saldo: a.saldoDespues || 0, total: a.totalDespues, recibio: a.recibio, anulado: !!a.anulado });
+function verCert(id: string) { const a = cur.value && (cur.value.abonos || []).find(x => x.id === id); if (a) mostrarCert(certDeAbono(a, yn.value)); }
 function certEstado() {
     const h = hermano.value; if (!h) return;
     mostrarCert({ tipo: 'estado', anio: yn.value, nombre: h.nombre, fecha: new Date().toISOString(), ultimo: apUltimo(h, tarifa.value), saldo: h.saldo || 0, total: apTotal(h) });
 }
-async function anular(id) {
+async function anular(id: string) {
     if (!confirm('¿Anular este abono? Los meses y el saldo del hermano vuelven a como estaban antes. Esta acción queda registrada en el historial.')) return;
     try {
         await apTx(yn.value, (yd) => {
@@ -150,7 +153,7 @@ async function iniciarAnio() {
             if (yd.hermanos.length) throw apE('Este año ya está iniciado.');
             const t = cfg.tarifa || 10000, ahora = new Date().toISOString();
             yd.anio = anio; yd.abonos = [];
-            yd.hermanos = prev.hermanos.map((h, i) => {
+            yd.hermanos = prev.hermanos.map((h: Hermano, i: number) => {
                 let saldo = h.saldo || 0, m = 0, aplicado = 0;
                 const meses = Array.from({ length: 12 }, () => ({ p: 0, t: 0 }));
                 while (saldo >= t && m < 12) { meses[m] = { p: t, t }; saldo -= t; aplicado += t; m++; }
@@ -163,19 +166,19 @@ async function iniciarAnio() {
 }
 
 // ---- Hermanos ----
-const her = reactive({ editId: null, titulo: 'Agregar hermano', nombre: '', inicio: '0' });
-const herNombre = ref(null);
-function herAbrir(id) {
+const her = reactive<{ editId: string | null; titulo: string; nombre: string; inicio: string }>({ editId: null, titulo: 'Agregar hermano', nombre: '', inicio: '0' });
+const herNombre = ref<HTMLInputElement | null>(null);
+function herAbrir(id?: string) {
     if (!cur.value) { showAlert('Falta iniciar el año', 'Primero inicia el año o importa los datos en la pestaña Registrar.', true); return; }
     her.editId = id || null;
     const h = id ? apGet(id) : null;
     her.titulo = h ? 'Editar hermano' : 'Agregar hermano';
     her.nombre = h ? h.nombre : '';
     her.inicio = String(h ? h.inicio : new Date().getMonth());
-    herModal.value.classList.add('open');
-    setTimeout(() => herNombre.value.focus(), 50);
+    herModal.value!.classList.add('open');
+    setTimeout(() => herNombre.value!.focus(), 50);
 }
-const herCerrar = () => herModal.value.classList.remove('open');
+const herCerrar = () => herModal.value!.classList.remove('open');
 async function herGuardar() {
     const nombre = her.nombre.trim().replace(/\s+/g, ' '), inicio = parseInt(her.inicio, 10), editId = her.editId;
     if (!nombre) { showAlert('Falta el nombre', 'Escribe el nombre del hermano.', true); return; }
@@ -196,7 +199,7 @@ async function herGuardar() {
         } catch (e) { apErr(e, 'No se pudo guardar el hermano'); }
     });
 }
-async function herBorrar(id) {
+async function herBorrar(id: string) {
     const h = apGet(id); if (!h) return;
     if (!confirm('¿Eliminar a ' + h.nombre + '?')) return;
     try {
@@ -214,18 +217,18 @@ const repYearSel = ref('');
 const repYears = computed(() => { const ys = yearsList.value.slice(); if (!ys.includes(yn.value)) ys.unshift(yn.value); return ys; });
 watch(repYears, (ys) => { if (!ys.map(String).includes(repYearSel.value)) repYearSel.value = String(yn.value); }, { immediate: true });
 const repYear = computed(() => parseInt(repYearSel.value, 10) || yn.value);
-function repData(y) {
+function repData(y: number): DatosReporte | null {
     const yd = ap.years[String(y)]; if (!yd) return null;
     const t = tarifa.value;
     const filas = apSorted(yd.hermanos).map(h => ({ nombre: h.nombre, ultimo: mesTxt(apUltimo(h, t)), total: apTotal(h) }));
     return { anio: y, filas, totalGeneral: filas.reduce((s, f) => s + f.total, 0), fecha: new Date().toISOString() };
 }
 const reporte = computed(() => repData(repYear.value));
-function recData(y, filtro) {
+function recData(y: number, filtro: string): DatosRecaudo | null {
     const yd = ap.years[String(y)]; if (!yd) return null;
-    const mapa = {};
+    const mapa: Record<string, Abono[]> = {};
     if (y === yn.value) (ap.cfg.receptores || []).forEach(r => { mapa[r] = []; });
-    (yd.abonos || []).filter(a => a.tipo !== 'saldo').forEach(a => { (mapa[a.recibio] = mapa[a.recibio] || []).push(a); });
+    (yd.abonos || []).filter(a => a.tipo !== 'saldo').forEach(a => { (mapa[a.recibio as string] = mapa[a.recibio as string] || []).push(a); });
     const todos = Object.keys(mapa).sort((a, b) => a.localeCompare(b, 'es'));
     const nombres = (filtro && filtro !== 'all') ? todos.filter(n => n === filtro) : todos;
     const grupos = nombres.map(n => {
@@ -239,9 +242,9 @@ const recFiltro = ref('all');
 const recTodos = computed(() => recData(repYear.value, 'all'));
 watch(recTodos, (all) => { if (!all || !(recFiltro.value === 'all' || all.todos.includes(recFiltro.value))) recFiltro.value = 'all'; });
 const recaudo = computed(() => recTodos.value ? recData(repYear.value, recFiltro.value) : null);
-const claseModo = (m) => 'flex-1 py-2 rounded-full text-sm font-bold ' + (repModo.value === m ? 'bg-white text-orange-700 shadow' : 'text-orange-600');
+const claseModo = (m: string) => 'flex-1 py-2 rounded-full text-sm font-bold ' + (repModo.value === m ? 'bg-white text-orange-700 shadow' : 'text-orange-600');
 const GENERANDO = 'Generando...';
-async function imagenReporte(compartir) {
+async function imagenReporte(compartir: boolean) {
     await conBoton(compartir ? 'repSh' : 'repDl', async () => {
         const d = repData(repYear.value); if (!d) return;
         try {
@@ -250,7 +253,7 @@ async function imagenReporte(compartir) {
         } catch (e) { console.error(e); showAlert('No se pudo generar la imagen', 'Inténtalo de nuevo.', true); }
     });
 }
-async function imagenRecaudo(compartir) {
+async function imagenRecaudo(compartir: boolean) {
     await conBoton(compartir ? 'recSh' : 'recDl', async () => {
         const f = recFiltro.value, d = recData(repYear.value, f); if (!d) return;
         try {
@@ -262,18 +265,18 @@ async function imagenRecaudo(compartir) {
 
 // ---- Ajustes: tarifa y quienes reciben ----
 const tarifaTxt = ref('');
-const draftRec = ref([]);
+const draftRec = ref<string[]>([]);
 function cargarAjustes() { tarifaTxt.value = String(tarifa.value); draftRec.value = (ap.cfg.receptores || []).slice(); }
 // Igual que antes: si llegan datos nuevos mientras se está en Ajustes, se recargan los valores guardados
 watch(() => ap.cambios, () => { if (tab.value === 'set') cargarAjustes(); });
 async function recAgregar() {
     draftRec.value.push('');
     await nextTick();
-    const ins = modal.value.querySelectorAll('.ap-rec-in'); if (ins.length) ins[ins.length - 1].focus();
+    const ins = modal.value!.querySelectorAll<HTMLInputElement>('.ap-rec-in'); if (ins.length) ins[ins.length - 1].focus();
 }
-const recQuitar = (i) => draftRec.value.splice(i, 1);
+const recQuitar = (i: number) => draftRec.value.splice(i, 1);
 async function guardarRec() {
-    const l = []; draftRec.value.forEach(r => { const t = String(r).trim().replace(/\s+/g, ' '); if (t && !l.some(x => apNorm(x) === apNorm(t))) l.push(t); });
+    const l: string[] = []; draftRec.value.forEach(r => { const t = String(r).trim().replace(/\s+/g, ' '); if (t && !l.some(x => apNorm(x) === apNorm(t))) l.push(t); });
     if (!l.length) { showAlert('Falta al menos una persona', 'La lista de quienes reciben abonos no puede quedar vacía.', true); return; }
     await conBoton('rec', async () => {
         try { await apTx(null, (yd, cfg) => { cfg.receptores = l; }); showAlert('Guardado', 'Lista de quienes reciben abonos actualizada.'); }
@@ -290,25 +293,25 @@ async function guardarTarifa() {
 }
 
 // ---- Ventana del certificado ----
-const cert = reactive({ datos: null, url: '', blob: null, error: false, titulo: 'Certificado' });
-async function mostrarCert(d) {
+const cert = reactive<{ datos: DatosCert | null; url: string; blob: Blob | null; error: boolean; titulo: string }>({ datos: null, url: '', blob: null, error: false, titulo: 'Certificado' });
+async function mostrarCert(d: DatosCert) {
     const vieja = cert.url;
     cert.datos = d; cert.blob = null; cert.error = false; cert.url = '';
     cert.titulo = d.tipo === 'abono' ? 'Abono registrado' : 'Certificado de aportes';
-    certModal.value.classList.add('open'); document.body.classList.add('overflow-hidden');
+    certModal.value!.classList.add('open'); document.body.classList.add('overflow-hidden');
     if (vieja) URL.revokeObjectURL(vieja);
     try {
         const blob = await apBuildBlob(renderCertImage, d);
         cert.blob = blob; cert.url = URL.createObjectURL(blob);
     } catch (e) { console.error(e); cert.error = true; }
 }
-const certCerrar = () => certModal.value.classList.remove('open');
+const certCerrar = () => certModal.value!.classList.remove('open');
 function certNombre() {
-    const d = cert.datos, f = new Date(d.fecha), p = (n) => String(n).padStart(2, '0');
+    const d = cert.datos as DatosCert, f = new Date(d.fecha), p = (n: number) => String(n).padStart(2, '0');
     return `${d.tipo === 'abono' ? 'abono' : 'certificado'}-${apSlug(d.nombre)}-${f.getFullYear()}${p(f.getMonth() + 1)}${p(f.getDate())}.png`;
 }
 const certDescargar = () => { if (cert.blob) triggerDownload(cert.blob, certNombre()); };
-const certCompartir = () => { if (cert.blob) apShareBlob(cert.blob, certNombre(), 'Aportes · ' + cert.datos.nombre); };
+const certCompartir = () => { if (cert.blob) apShareBlob(cert.blob, certNombre(), 'Aportes · ' + (cert.datos as DatosCert).nombre); };
 
 // El botón "Compartir" (WhatsApp, etc.) solo aparece si el dispositivo lo permite
 let puedeCompartir = false;
@@ -398,7 +401,7 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
                                         <span :class="['font-extrabold text-slate-800', { 'line-through': a.anulado }]">{{ fmtMoney(a.monto) }}</span>
                                         <span class="text-xs text-slate-500">N° {{ String(a.n).padStart(4, '0') }} · {{ apFechaCorta(a.fecha) }}</span>
                                     </div>
-                                    <div class="text-sm text-slate-600">Llegó hasta <strong>{{ a.despues >= 0 ? MESES[a.despues] : 'sin mes completo' }}</strong> · Recibió {{ a.recibio }} <span v-if="a.anulado" class="ml-1 text-xs font-bold text-red-600">ANULADO</span></div>
+                                    <div class="text-sm text-slate-600">Llegó hasta <strong>{{ (a.despues as number) >= 0 ? MESES[a.despues as number] : 'sin mes completo' }}</strong> · Recibió {{ a.recibio }} <span v-if="a.anulado" class="ml-1 text-xs font-bold text-red-600">ANULADO</span></div>
                                     <div class="flex gap-2 mt-2">
                                         <button class="text-xs bg-orange-100 text-orange-700 hover:bg-orange-200 font-bold px-3 py-1.5 rounded" @click="verCert(a.id)"><i class="fa-solid fa-file-invoice mr-1"></i> Ver certificado</button>
                                         <button v-if="!a.anulado && ultimoActivo && ultimoActivo.id === a.id" class="text-xs bg-red-50 text-red-600 hover:bg-red-100 font-bold px-3 py-1.5 rounded" @click="anular(a.id)"><i class="fa-solid fa-ban mr-1"></i> Anular</button>
@@ -499,7 +502,7 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
                         </div>
                         <p class="text-xs text-slate-500 mb-3">Esta lista aparece al registrar un abono.</p>
                         <div id="ap-rec-list" class="space-y-2">
-                            <div v-for="(r, i) in draftRec" :key="i" class="flex items-center gap-2"><input v-model="draftRec[i]" type="text" :data-i="i" class="ap-rec-in flex-1 min-w-0 border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none"><button class="text-red-400 hover:text-red-600 p-2" @click="recQuitar(i)"><i class="fa-solid fa-trash"></i></button></div>
+                            <div v-for="(_r, i) in draftRec" :key="i" class="flex items-center gap-2"><input v-model="draftRec[i]" type="text" :data-i="i" class="ap-rec-in flex-1 min-w-0 border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none"><button class="text-red-400 hover:text-red-600 p-2" @click="recQuitar(i)"><i class="fa-solid fa-trash"></i></button></div>
                         </div>
                         <button id="ap-rec-btn" :disabled="!!ocupado.rec" class="w-full mt-3 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-lg" @click="guardarRec"><template v-if="ocupado.rec"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Guardando...</template><template v-else>Guardar lista</template></button>
                     </div>

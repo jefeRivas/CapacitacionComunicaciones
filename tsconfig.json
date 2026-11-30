@@ -1,0 +1,11 @@
+{
+  // Revisión de tipos (no genera archivos: Vite compila). Se ejecuta con: npm run tipos
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "compilerOptions": {
+    "strict": true,
+    "noUnusedLocals": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.vue"]
+}
