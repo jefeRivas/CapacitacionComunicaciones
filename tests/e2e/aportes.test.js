@@ -33,7 +33,9 @@ const visible = (page, sel) => page.isVisible(sel);
   // ===================== 1. Sin datos: importar =====================
   let { ctx, page } = await abrirApp(b);
   await page.click('button[title="Aportes mensuales"]'); await page.waitForTimeout(300);
-  pass('abre la ventana de aportes con sesión de administrador', await visible(page, '#aportes-modal'));
+  pass('abre la página de aportes con sesión de administrador', await visible(page, '#aportes-pagina'));
+  pass('la página reemplaza las secciones de la app y tiene su dirección', !(await visible(page, '#swipe-area')) && !(await visible(page, '#bottom-nav')) && (await page.evaluate(() => location.hash)) === '#aportes');
+  pass('empieza en el Resumen', await visible(page, '#ap-pane-res') && !(await visible(page, '#ap-pane-reg')));
   pass('sin datos ofrece importar los datos iniciales', (await texto(page, '#ap-banner')).includes('Aún no hay datos de aportes'), await texto(page, '#ap-banner'));
   pass('sin datos, la lista de hermanos está desactivada', await page.$eval('#ap-sel', s => s.disabled));
   await page.click('#ap-banner button'); await page.waitForTimeout(400);
@@ -46,6 +48,9 @@ const visible = (page, sel) => page.isVisible(sel);
   pass('la lista de hermanos sale en orden alfabético', opciones[0] === 'Selecciona un hermano...' && opciones[1] === 'Alfonso Gamez' && opciones.length === 24, opciones.slice(0, 3).join(', '));
 
   // ===================== 2. Resumen y abono =====================
+  const totalImport = (await st(page, '2026')).hermanos.reduce((t, x) => t + x.meses.reduce((a, m) => a + m.p, 0) + (x.saldo || 0), 0);
+  pass('Resumen: balance, quién está al día y pendientes', (await texto(page, '#ap-res-aportado')) === '$' + totalImport.toLocaleString('es-CO') && (await texto(page, '#ap-res-aldia')).endsWith('de 23') && (await texto(page, '#ap-res-atrasados')).includes('Debe'), [await texto(page, '#ap-res-aportado'), await texto(page, '#ap-res-aldia')].join(' / '));
+  await page.click('#ap-tab-reg'); await page.waitForTimeout(100);
   await page.selectOption('#ap-sel', 'h14'); await page.waitForTimeout(150);   // Alfonso Gamez: pagó solo enero
   let r = await texto(page, '#ap-resumen');
   pass('resumen del hermano: total, último mes y mes de inicio', r.includes('TOTAL APORTADO 2026 $10.000') && r.includes('ÚLTIMO MES PAGADO Enero') && r.includes('EMPIEZA A APORTAR Enero'), r);
@@ -116,12 +121,22 @@ const visible = (page, sel) => page.isVisible(sel);
   const [d2] = await Promise.all([page.waitForEvent('download'), page.click('#ap-cert-modal button:has-text("Descargar")')]);
   pass('el certificado se descarga con su nombre', d2.suggestedFilename() === 'certificado-alfonso-gamez-20261119.png', d2.suggestedFilename());
   await page.click('#ap-cert-modal button:has-text("Cerrar")');
+  pass('al cerrar el certificado la página se puede desplazar', await page.evaluate(() => !document.body.classList.contains('overflow-hidden')));
+  await page.click('#ap-tab-res'); await page.waitForTimeout(100);
+  const movs = await texto(page, '#ap-res-movs');
+  pass('Resumen: últimos movimientos (con los anulados marcados)', movs.includes('Samuel Quintero') && movs.includes('+$15.000') && movs.includes('ANULADO'), movs.slice(0, 160));
+  await page.click('#ap-res-atrasados button:has-text("Alfonso")'); await page.waitForTimeout(150);
+  pass('tocar un pendiente lo abre en Registrar', await visible(page, '#ap-pane-reg') && (await page.inputValue('#ap-sel')) === 'h14');
 
   // ===================== 4. Hermanos =====================
   await page.click('#ap-tab-her'); await page.waitForTimeout(150);
-  pass('pestaña Hermanos con el conteo', (await page.textContent('#ap-her-count')) === '23 hermanos' && (await page.$$('#ap-her-list > div')).length === 23);
-  r = await texto(page, '#ap-her-list > div >> nth=0');
-  pass('cada hermano muestra inicio y último mes pagado', r.includes('Alfonso Gamez') && r.includes('Empieza en Enero · Último pagado: Enero'), r);
+  pass('pestaña Hermanos con el conteo', (await page.textContent('#ap-her-count')) === '23 hermanos' && (await page.$$('#ap-her-list tbody tr')).length === 23);
+  const celdas = await page.$$eval('#ap-her-list tbody tr[data-hermano="h14"] td span', ss => ss.map(x => x.textContent.trim()).join(''));
+  pass('tablero de meses: pagado, pendiente vencido y por vencer', celdas === '✓!!!!!!!!!!·', celdas);
+  const celdasParcial = await page.$$eval('#ap-her-list tbody tr[data-hermano="h16"] td span', ss => ss.map(x => x.textContent.trim()).join(''));
+  pass('tablero de meses: los meses de Samuel (completó enero y febrero)', celdasParcial.startsWith('✓✓!'), celdasParcial);
+  r = await texto(page, '#ap-her-list tbody tr >> nth=0');
+  pass('cada hermano muestra su último mes pagado', r.includes('Alfonso Gamez') && r.includes('Último pagado: Enero'), r);
   await page.click('#ap-pane-her button:has-text("Agregar hermano") >> visible=true'); await page.waitForTimeout(200);
   pass('se abre el formulario de hermano nuevo', await visible(page, '#ap-her-modal') && (await page.textContent('#ap-her-title')) === 'Agregar hermano' && (await page.inputValue('#ap-her-inicio')) === '10', await page.inputValue('#ap-her-inicio'));
   await page.click('#ap-her-save'); await page.waitForTimeout(200);
@@ -138,9 +153,9 @@ const visible = (page, sel) => page.isVisible(sel);
   pass('no deja mover el inicio después de meses ya pagados', (await alerta(page)).includes('ya tiene aportes antes de ese mes'));
   await page.fill('#ap-her-nombre', 'Alfonso Gámez'); await page.selectOption('#ap-her-inicio', '0'); await page.click('#ap-her-save'); await page.waitForTimeout(600);
   pass('editar el nombre se guarda', (await st(page, '2026')).hermanos.find(x => x.id === 'h14').nombre === 'Alfonso Gámez');
-  await page.click('#ap-her-list > div:has-text("Alfonso Gámez") button[title="Eliminar"]'); await page.waitForTimeout(600);
+  await page.click('#ap-her-list tbody tr:has-text("Alfonso Gámez") button[title="Eliminar"]'); await page.waitForTimeout(600);
   pass('no deja eliminar a quien tiene aportes', page.dialogos.pop().includes('¿Eliminar a Alfonso Gámez?') && (await alerta(page)).includes('Solo se pueden eliminar hermanos sin aportes'));
-  await page.click('#ap-her-list > div:has-text("Zoe Pérez") button[title="Eliminar"]'); await page.waitForTimeout(600);
+  await page.click('#ap-her-list tbody tr:has-text("Zoe Pérez") button[title="Eliminar"]'); await page.waitForTimeout(600);
   pass('elimina a un hermano sin aportes', !(await st(page, '2026')).hermanos.some(x => x.nombre === 'Zoe Pérez') && (await page.textContent('#ap-her-count')) === '23 hermanos');
 
   // ===================== 5. Reportes =====================
@@ -188,8 +203,17 @@ const visible = (page, sel) => page.isVisible(sel);
   await page.click('#ap-form button:has-text("Cancelar")');
   pass('cancelar cierra el formulario', !(await visible(page, '#ap-form')));
   await page.screenshot({ path: OUT + '/aportes-registrar.png' });
-  await page.click('#aportes-modal button:has(.fa-xmark)'); await page.waitForTimeout(150);
-  pass('se cierra la ventana', !(await visible(page, '#aportes-modal')));
+  await page.click('#ap-volver'); await page.waitForTimeout(200);
+  pass('«Volver a la app» regresa a las secciones', !(await visible(page, '#aportes-pagina')) && await visible(page, '#swipe-area') && (await page.evaluate(() => location.hash)) === '');
+  await page.click('button[title="Aportes mensuales"]'); await page.waitForTimeout(300);
+  await page.goBack(); await page.waitForTimeout(300);
+  pass('el botón Atrás del celular también vuelve a la app', !(await visible(page, '#aportes-pagina')) && await visible(page, '#swipe-area'));
+  await page.goForward(); await page.waitForTimeout(500);
+  pass('y Adelante vuelve a Aportes', await visible(page, '#aportes-pagina'));
+  await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
+  pass('al recargar estando en Aportes, sigue en Aportes', await visible(page, '#aportes-pagina') && !(await visible(page, '#swipe-area')));
+  await page.evaluate(() => window.openTab('checklist')); await page.waitForTimeout(200);
+  pass('ir a una sección de la app cierra Aportes', !(await visible(page, '#aportes-pagina')) && await visible(page, '#checklist'));
   pass('sin errores de JavaScript (administrador)', page.errs.length === 0, page.errs.join(' | '));
   await ctx.close();
 
@@ -216,7 +240,7 @@ const visible = (page, sel) => page.isVisible(sel);
   await page.click('#ap-mode-rec'); await page.waitForTimeout(150);
   pass('recaudo del año anterior (sin receptores vacíos)', (await texto(page, '#ap-rec-body')).startsWith('Maritza Sánchez 1 abono $25.000'), await texto(page, '#ap-rec-body'));
   await page.click('#ap-mode-her');
-  await page.click('#ap-tab-reg'); await page.click('#ap-banner button'); await page.waitForTimeout(800);
+  await page.click('#ap-banner button'); await page.waitForTimeout(800);
   pass('iniciar el año pide confirmación', page.dialogos.pop().includes('¿Iniciar el año 2026?'));
   pass('avisa que el año quedó iniciado', (await alerta(page)).startsWith('Año 2026 iniciado'));
   y = await st(page, '2026');
@@ -224,7 +248,7 @@ const visible = (page, sel) => page.isVisible(sel);
   pass('el saldo a favor se aplica a los meses del año nuevo', beto.meses[0].p === 10000 && beto.meses[1].p === 10000 && beto.meses[2].p === 0 && beto.saldo === 5000 && beto.inicio === 0);
   pass('los pendientes del año anterior no se cobran', ana.meses.every(m => m.p === 0) && ana.saldo === 0 && ana.inicio === 0);
   pass('queda el movimiento del saldo aplicado', y.abonos.length === 1 && y.abonos[0].tipo === 'saldo' && y.abonos[0].monto === 20000 && y.abonos[0].meses === 2);
-  await page.selectOption('#ap-sel', 'h1'); await page.waitForTimeout(150);
+  await page.click('#ap-tab-reg'); await page.selectOption('#ap-sel', 'h1'); await page.waitForTimeout(150);
   r = await texto(page, '#ap-hist-card');
   pass('el historial muestra el saldo del año anterior aplicado', r.includes('Saldo del año anterior aplicado: $20.000 (2 meses)'), r);
   pass('el saldo aplicado no se puede anular', (await page.$$('#ap-hist button')).length === 0);
@@ -235,7 +259,7 @@ const visible = (page, sel) => page.isVisible(sel);
   // ===================== 8. Sin sesión =====================
   ({ ctx, page } = await abrirApp(b, { auth: 'auth-mock-anon.js' }));
   await page.click('button[title="Aportes mensuales"]'); await page.waitForTimeout(300);
-  pass('sin sesión pide iniciar sesión y no muestra los aportes', await visible(page, '#password-modal') && !(await visible(page, '#aportes-modal')));
+  pass('sin sesión pide iniciar sesión y no muestra los aportes', await visible(page, '#password-modal') && !(await visible(page, '#aportes-pagina')));
   pass('sin sesión no se leen los aportes', (await page.evaluate(() => window.__transacciones)) === 0);
   await ctx.close();
 

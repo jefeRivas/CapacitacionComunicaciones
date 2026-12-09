@@ -1,14 +1,15 @@
 <!-- Módulo de Aportes mensuales (solo administrador): registrar abonos, hermanos, reportes y ajustes,
      más las ventanas de agregar/editar hermano y del certificado. -->
 <script setup lang="ts">
-import { ref, reactive, computed, watch, nextTick } from 'vue';
+import { ref, reactive, computed, watch, nextTick, onMounted } from 'vue';
 import { estado, puente } from '../estado.ts';
+import { auth } from '../firebase.ts';
 import { showAlert } from '../ui/alerta.ts';
 import { joinEs } from '../util/texto.ts';
 import { MESES } from '../util/fechas.ts';
 import { triggerDownload } from '../util/lienzo.ts';
 import { AP_YEAR_INICIAL, AP_INICIALES } from '../datos/aportes-iniciales.ts';
-import { apMesEstado, apUltimo, apTotal, apSimular, fmtMoney, apSlug, apNorm, apFechaCorta, apFechaImg, apParseMonto, apSorted, balanceAnio, numGasto } from './calculo.ts';
+import { apMesEstado, apUltimo, apTotal, apSimular, fmtMoney, apSlug, apNorm, apFechaCorta, apFechaImg, apParseMonto, apSorted, balanceAnio, numGasto, estadoHermano } from './calculo.ts';
 import { renderCertImage, renderReportImage, renderRecaudoImage, renderGastosImage, apBuildBlob, apShareBlob } from './imagenes.ts';
 import { apiInventario } from '../inventario/api.ts';
 import { INV_CATEGORIAS, siguienteCodigo, fechaCorta, hoyCO } from '../inventario/datos.ts';
@@ -18,16 +19,18 @@ import type { Abono, Hermano, Gasto, TipoGasto, EquipoInv } from '../tipos.ts';
 import type { DatosCert, DatosRecaudo, DatosReporte, DatosGastos } from './imagenes.ts';
 
 const modal = ref<HTMLElement | null>(null), herModal = ref<HTMLElement | null>(null), certModal = ref<HTMLElement | null>(null);
-const tab = ref('reg');
+const tab = ref('res');
 type Tab = { n: string; i: string; t: string; base: string };
 const TABS: Tab[] = [
+    { n: 'res', i: 'fa-gauge', t: 'Resumen', base: '' },
     { n: 'reg', i: 'fa-hand-holding-dollar', t: 'Registrar', base: '' },
     { n: 'her', i: 'fa-users', t: 'Hermanos', base: ' hover:text-orange-600' },
     { n: 'gas', i: 'fa-receipt', t: 'Gastos', base: ' hover:text-orange-600' },
     { n: 'rep', i: 'fa-chart-column', t: 'Reporte', base: ' hover:text-orange-600' },
     { n: 'set', i: 'fa-sliders', t: 'Ajustes', base: ' hover:text-orange-600' }
 ];
-const claseTab = (t: Tab) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-orange-500 text-orange-600' : 'border-transparent text-slate-500'}`;
+// Menú de secciones: barra arriba en el celular, columna a la izquierda en el computador
+const claseTab = (t: Tab) => `flex-1 lg:flex-none min-w-[3.4rem] flex flex-col lg:flex-row items-center lg:justify-start gap-0.5 lg:gap-2.5 px-0.5 lg:px-4 py-2 lg:py-3 rounded-lg text-[11px] sm:text-xs lg:text-sm font-bold transition-colors ${tab.value === t.n ? 'bg-orange-600 text-white shadow-sm' : 'text-slate-600 hover:bg-orange-50 hover:text-orange-700'}`;
 const ocupado = reactive<Record<string, boolean>>({});
 async function conBoton(clave: string, fn: () => Promise<void>) { ocupado[clave] = true; try { await fn(); } finally { delete ocupado[clave]; } }
 
@@ -41,16 +44,70 @@ const apGet = (id: string): Hermano | null | undefined => cur.value ? (cur.value
 const mesTxt = (i: number) => i < 0 ? 'Ninguno' : MESES[i];
 
 // ---- Abrir / cerrar ----
+// Aportes es una página completa: reemplaza el contenido de la app (encabezado aparte) y tiene su dirección (#aportes),
+// así el botón «Atrás» del celular vuelve a la app y al recargar se sigue en Aportes.
+const abierta = () => !modal.value!.classList.contains('hidden');
 function abrir() {
     iniciarAportes();
-    cambiarTab('reg');
-    modal.value!.classList.add('open'); document.body.classList.add('overflow-hidden');
+    if (!abierta()) cambiarTab('res');
+    modal.value!.classList.remove('hidden'); document.body.classList.add('en-aportes');
+    if (location.hash !== '#aportes') history.pushState({ aportes: true }, '', '#aportes');
+    window.scrollTo(0, 0);
 }
-function cerrar() { modal.value!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); formAbierto.value = false; }
+function cerrar() {
+    modal.value!.classList.add('hidden'); document.body.classList.remove('en-aportes');
+    formAbierto.value = false; gasto.abierto = false;
+    if (location.hash === '#aportes') history.replaceState(null, '', location.pathname + location.search);
+    window.scrollTo(0, 0);
+}
+// «Volver a la app»: igual que el botón Atrás si se llegó desde la app; si no, simplemente se cierra
+function volver() { if (history.state && history.state.aportes) history.back(); else cerrar(); }
+window.addEventListener('popstate', () => {
+    if (location.hash === '#aportes') { if (!abierta()) window.openAportes(); }
+    else if (abierta()) cerrar();
+});
+// Si se abre la app directamente en …/#aportes (o se recarga estando ahí), se abre Aportes cuando se sabe si hay sesión
+onMounted(async () => {
+    if (location.hash !== '#aportes') return;
+    try { if (auth) await auth.authStateReady(); } catch (e) { /* se pedirá iniciar sesión */ }
+    window.openAportes();
+});
 // Clic afuera de una ventana: se cierra (como las demás ventanas de la app)
 const cerrarFuera = (el: HTMLElement | null) => { el!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); };
 Object.assign(panelAportes, { abrir, cerrar, detener: detenerAportes });
 function cambiarTab(t: string) { tab.value = t; if (t === 'set') cargarAjustes(); }
+
+// ---- Resumen ----
+const mesHoy = computed(() => new Date().getMonth());
+const balHoy = computed(() => balanceAnio(cur.value, ap.cfg.receptores || []));
+const estadosHer = computed(() => lista.value.map(h => ({ h, ...estadoHermano(h, tarifa.value, mesHoy.value) })));
+const alDia = computed(() => estadosHer.value.filter(x => x.alDia).length);
+const atrasados = computed(() => estadosHer.value.filter(x => !x.alDia).sort((a, b) => b.debe - a.debe || a.h.nombre.localeCompare(b.h.nombre, 'es')));
+// Últimos movimientos del año: abonos y gastos, lo más reciente primero
+const ultimos = computed(() => {
+    if (!cur.value) return [];
+    const abonos = (cur.value.abonos || []).filter(a => a.tipo !== 'saldo').map(a => ({ id: a.id, clave: a.fecha, gasto: false, texto: a.nombre,
+        detalle: `Abono N° ${String(a.n).padStart(4, '0')} · recibió ${a.recibio}`, fecha: apFechaCorta(a.fecha), monto: a.monto, anulado: a.anulado }));
+    const gastos = (cur.value.gastos || []).map(g => ({ id: g.id, clave: g.registrado || g.fecha, gasto: true, texto: g.descripcion,
+        detalle: `Gasto ${numGasto(g.n)} · pagó ${g.pagadoPor}`, fecha: fechaCorta(g.fecha), monto: g.monto, anulado: g.anulado }));
+    return [...abonos, ...gastos].sort((a, b) => b.clave.localeCompare(a.clave)).slice(0, 8);
+});
+// Abre a un hermano en Registrar (desde el resumen o el tablero)
+function irAHermano(id: string) { sel.value = id; formAbierto.value = false; cambiarTab('reg'); window.scrollTo(0, 0); }
+
+// ---- Tablero de meses (pestaña Hermanos) ----
+function estadoMes(h: Hermano, i: number): 'na' | 'ok' | 'parcial' | 'debe' | 'futuro' {
+    const e = apMesEstado(h, i, tarifa.value);
+    return e === 'pend' ? (i <= mesHoy.value ? 'debe' : 'futuro') : e;
+}
+const CELDA = {
+    na: { c: 'bg-white text-slate-300', s: '–', t: 'no aplica' },
+    ok: { c: 'bg-emerald-500 text-white', s: '✓', t: 'pagado' },
+    parcial: { c: 'bg-amber-300 text-amber-900', s: '½', t: 'pago parcial' },
+    debe: { c: 'bg-red-100 text-red-600 border border-red-200', s: '!', t: 'pendiente' },
+    futuro: { c: 'bg-slate-100 text-slate-400', s: '·', t: 'aún no vence' }
+};
+const celda = (h: Hermano, i: number) => CELDA[estadoMes(h, i)];
 
 // ---- Registrar: hermano seleccionado ----
 const sel = ref('');
@@ -389,7 +446,7 @@ async function mostrarCert(d: DatosCert) {
         cert.blob = blob; cert.url = URL.createObjectURL(blob);
     } catch (e) { console.error(e); cert.error = true; }
 }
-const certCerrar = () => certModal.value!.classList.remove('open');
+const certCerrar = () => { certModal.value!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); };
 function certNombre() {
     const d = cert.datos as DatosCert, f = new Date(d.fecha), p = (n: number) => String(n).padStart(2, '0');
     return `${d.tipo === 'abono' ? 'abono' : 'certificado'}-${apSlug(d.nombre)}-${f.getFullYear()}${p(f.getMonth() + 1)}${p(f.getDate())}.png`;
@@ -403,28 +460,59 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
 </script>
 
 <template>
-    <!-- Ventana principal de aportes -->
-    <div id="aportes-modal" ref="modal" class="modal-overlay fixed inset-0 z-[105] items-center justify-center p-2 sm:p-6 bg-slate-900/80" role="dialog" @click.self="cerrarFuera(modal)">
-        <div class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[96vh] flex flex-col border border-orange-200">
-            <div class="bg-slate-800 text-white px-4 sm:px-6 py-3 rounded-t-2xl flex justify-between items-center">
-                <h2 class="text-lg sm:text-xl font-bold"><i class="fa-solid fa-coins text-orange-400 mr-2"></i> Aportes mensuales</h2>
-                <div class="flex items-center gap-4">
-                    <button class="text-xs sm:text-sm font-bold text-slate-300 hover:text-white underline" @click="puente.cerrarSesion()"><i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar sesión</button>
-                    <button class="text-slate-300 hover:text-white transition-colors text-xl" @click="cerrar"><i class="fa-solid fa-xmark"></i></button>
+    <!-- Página de aportes (reemplaza el contenido de la app mientras está abierta; ver abrir()) -->
+    <section id="aportes-pagina" ref="modal" class="hidden flex-grow w-full max-w-6xl mx-auto px-3 sm:px-4 py-4 md:py-6" aria-label="Aportes mensuales">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <button id="ap-volver" type="button" class="inline-flex items-center gap-2 text-sm font-bold text-orange-700 hover:text-orange-900" @click="volver"><i class="fa-solid fa-arrow-left"></i> Volver a la app</button>
+            <button class="text-xs sm:text-sm font-bold text-slate-500 hover:text-slate-800 underline" @click="puente.cerrarSesion()"><i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar sesión</button>
+        </div>
+        <h2 class="text-2xl md:text-3xl font-extrabold text-orange-800 mb-4 flex items-center gap-3"><i class="fa-solid fa-coins text-orange-500"></i> Aportes mensuales</h2>
+        <div class="lg:flex lg:items-start lg:gap-6">
+            <nav id="ap-nav" aria-label="Secciones de aportes" class="flex lg:flex-col gap-1 overflow-x-auto hide-scrollbar bg-white border border-orange-100 rounded-2xl shadow-sm p-1.5 mb-4 lg:mb-0 lg:w-56 lg:shrink-0 lg:sticky lg:top-28">
+                <button v-for="t in TABS" :id="'ap-tab-' + t.n" :key="t.n" type="button" :class="claseTab(t)" :aria-current="tab === t.n ? 'page' : undefined" @click="cambiarTab(t.n)"><i :class="`fa-solid ${t.i} text-base lg:w-5 lg:text-center`"></i><span>{{ t.t }}</span></button>
+            </nav>
+            <div class="flex-1 min-w-0 space-y-4">
+                <div id="ap-banner">
+                    <p v-if="!ap.listo" class="text-sm text-slate-500 text-center py-2"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Cargando aportes...</p>
+                    <div v-else-if="!cur && prevYear" class="bg-amber-50 border border-amber-300 rounded-xl p-4"><p class="text-sm text-amber-900 mb-3"><strong>Ya empezó {{ yn }}.</strong> Al iniciar el año se copian los hermanos de {{ prevYear }}, el saldo a favor pasa al nuevo año y los meses pendientes de {{ prevYear }} no se cobran. El reporte de {{ prevYear }} sigue disponible en la sección Reporte.</p><button class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-lg" @click="iniciarAnio">Iniciar año {{ yn }}</button></div>
+                    <div v-else-if="!cur" class="bg-amber-50 border border-amber-300 rounded-xl p-4"><p class="text-sm text-amber-900 mb-3"><strong>Aún no hay datos de aportes.</strong> Puedes cargar los aportes del Excel (año {{ AP_YEAR_INICIAL }}, 23 hermanos). Se hace una sola vez.</p><button class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-lg" @click="importar">Importar datos iniciales</button></div>
                 </div>
-            </div>
-            <div class="flex border-b border-slate-200 bg-white px-1 sm:px-4">
-                <button v-for="t in TABS" :id="'ap-tab-' + t.n" :key="t.n" :class="claseTab(t)" @click="cambiarTab(t.n)"><i :class="`fa-solid ${t.i} block! sm:inline-block! mb-0.5 sm:mb-0 sm:mr-1`"></i> {{ t.t }}</button>
-            </div>
-            <div class="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-50">
+
+                <!-- Resumen -->
+                <div id="ap-pane-res" :class="['space-y-4', { hidden: tab !== 'res' }]">
+                    <template v-if="cur">
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div class="bg-white rounded-xl border border-orange-200 shadow-sm p-3 sm:p-4"><div class="text-xs font-bold text-slate-500 uppercase">Aportado {{ yn }}</div><div id="ap-res-aportado" class="text-xl sm:text-2xl font-extrabold text-slate-800">{{ fmtMoney(balHoy.aportado) }}</div></div>
+                            <div class="bg-white rounded-xl border border-red-200 shadow-sm p-3 sm:p-4"><div class="text-xs font-bold text-slate-500 uppercase">Gastado</div><div id="ap-res-gastado" class="text-xl sm:text-2xl font-extrabold text-red-700">{{ fmtMoney(balHoy.gastado) }}</div></div>
+                            <div :class="['bg-white rounded-xl border shadow-sm p-3 sm:p-4', balHoy.disponible < 0 ? 'border-red-300' : 'border-emerald-200']"><div class="text-xs font-bold text-slate-500 uppercase">Disponible</div><div id="ap-res-disponible" :class="['text-xl sm:text-2xl font-extrabold', balHoy.disponible < 0 ? 'text-red-700' : 'text-emerald-700']">{{ fmtMoney(balHoy.disponible) }}</div></div>
+                            <div class="bg-white rounded-xl border border-sky-200 shadow-sm p-3 sm:p-4"><div class="text-xs font-bold text-slate-500 uppercase">Al día a {{ MESES[mesHoy].toLowerCase() }}</div><div id="ap-res-aldia" class="text-xl sm:text-2xl font-extrabold text-sky-700">{{ alDia }} de {{ lista.length }}</div></div>
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div id="ap-res-atrasados" class="min-w-0 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                                <h3 class="font-bold text-slate-700 mb-2"><i class="fa-solid fa-clock text-amber-500 mr-1"></i> Pendientes a {{ MESES[mesHoy].toLowerCase() }}</h3>
+                                <p v-if="!atrasados.length" class="text-sm text-emerald-700 font-bold py-2"><i class="fa-solid fa-circle-check mr-1"></i>¡Todos están al día!</p>
+                                <ul v-else class="divide-y divide-slate-100">
+                                    <li v-for="x in atrasados" :key="x.h.id"><button type="button" class="w-full flex items-center justify-between gap-3 py-2 text-left hover:bg-orange-50 rounded px-1" @click="irAHermano(x.h.id)"><span class="font-semibold text-slate-800 truncate">{{ x.h.nombre }}</span><span :class="['shrink-0 text-xs font-extrabold rounded-full px-2 py-0.5', x.debe >= 3 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800']">Debe {{ x.debe }} {{ x.debe === 1 ? 'mes' : 'meses' }}</span></button></li>
+                                </ul>
+                            </div>
+                            <div id="ap-res-movs" class="min-w-0 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                                <h3 class="font-bold text-slate-700 mb-2"><i class="fa-solid fa-clock-rotate-left text-orange-500 mr-1"></i> Últimos movimientos</h3>
+                                <p v-if="!ultimos.length" class="text-sm text-slate-500 py-2">Aún no hay abonos ni gastos registrados en {{ yn }}.</p>
+                                <ul v-else class="divide-y divide-slate-100">
+                                    <li v-for="m in ultimos" :key="m.id" :class="['flex items-center gap-3 py-2', { 'opacity-60': m.anulado }]">
+                                        <span :class="['shrink-0 w-8 h-8 rounded-full flex items-center justify-center', m.gasto ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600']"><i :class="m.gasto ? 'fa-solid fa-arrow-up' : 'fa-solid fa-arrow-down'"></i></span>
+                                        <span class="flex-1 min-w-0"><span :class="['block font-semibold text-slate-800 truncate', { 'line-through': m.anulado }]">{{ m.texto }}</span><span class="block text-xs text-slate-500 truncate">{{ m.detalle }} · {{ m.fecha }}<template v-if="m.anulado"> · <span class="font-bold text-red-600">ANULADO</span></template></span></span>
+                                        <span :class="['shrink-0 font-extrabold', m.gasto ? 'text-red-700' : 'text-emerald-700', { 'line-through': m.anulado }]">{{ m.gasto ? '-' : '+' }}{{ fmtMoney(m.monto) }}</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+                    </template>
+                    <p v-else-if="ap.listo" class="text-sm text-slate-500 text-center py-6">Cuando haya datos del año {{ yn }}, aquí verás el resumen.</p>
+                </div>
 
                 <!-- Registrar -->
                 <div id="ap-pane-reg" :class="['space-y-4', { hidden: tab !== 'reg' }]">
-                    <div id="ap-banner">
-                        <p v-if="!ap.listo" class="text-sm text-slate-500 text-center py-2"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Cargando aportes...</p>
-                        <div v-else-if="!cur && prevYear" class="bg-amber-50 border border-amber-300 rounded-xl p-4"><p class="text-sm text-amber-900 mb-3"><strong>Ya empezó {{ yn }}.</strong> Al iniciar el año se copian los hermanos de {{ prevYear }}, el saldo a favor pasa al nuevo año y los meses pendientes de {{ prevYear }} no se cobran. El reporte de {{ prevYear }} sigue disponible en la pestaña Reporte.</p><button class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-lg" @click="iniciarAnio">Iniciar año {{ yn }}</button></div>
-                        <div v-else-if="!cur" class="bg-amber-50 border border-amber-300 rounded-xl p-4"><p class="text-sm text-amber-900 mb-3"><strong>Aún no hay datos de aportes.</strong> Puedes cargar los aportes del Excel (año {{ AP_YEAR_INICIAL }}, 23 hermanos). Se hace una sola vez.</p><button class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-lg" @click="importar">Importar datos iniciales</button></div>
-                    </div>
                     <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                         <label for="ap-sel" class="block text-xs font-bold text-slate-500 uppercase mb-1">Hermano</label>
                         <select id="ap-sel" v-model="sel" :disabled="!cur" class="w-full border-2 border-orange-200 bg-white rounded-xl p-3 text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-400" @change="alElegir"><option value="">Selecciona un hermano...</option><option v-for="h in lista" :key="h.id" :value="h.id">{{ h.nombre }}</option></select>
@@ -504,14 +592,37 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
                             <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="herAbrir()"><i class="fa-solid fa-user-plus mr-1"></i> Agregar hermano</button>
                         </div>
                         <div id="ap-her-list">
-                            <p v-if="!cur" class="text-sm text-slate-500 text-center py-4">Primero inicia el año o importa los datos (pestaña Registrar).</p>
+                            <p v-if="!cur" class="text-sm text-slate-500 text-center py-4">Primero inicia el año o importa los datos (arriba).</p>
                             <template v-else>
-                                <div v-for="h in lista" :key="h.id" class="flex items-center gap-2 py-3 border-b border-slate-100 last:border-0">
-                                    <div class="flex-1 min-w-0"><div class="font-bold text-slate-800 truncate">{{ h.nombre }}</div>
-                                    <div class="text-xs text-slate-500">Empieza en {{ MESES[h.inicio] }} · Último pagado: {{ mesTxt(apUltimo(h, tarifa)) }}</div></div>
-                                    <button class="text-slate-500 hover:text-orange-600 p-2" title="Editar" @click="herAbrir(h.id)"><i class="fa-solid fa-pen"></i></button>
-                                    <button class="text-red-400 hover:text-red-600 p-2" title="Eliminar" @click="herBorrar(h.id)"><i class="fa-solid fa-trash"></i></button>
+                                <div class="overflow-x-auto -mx-4 px-4">
+                                    <table class="tablero-meses w-full text-sm border-separate border-spacing-0">
+                                        <thead>
+                                            <tr class="text-xs font-bold text-slate-500 uppercase">
+                                                <th class="sticky left-0 z-10 bg-white text-left py-2 pr-3 min-w-[8.5rem]">Hermano</th>
+                                                <th v-for="(m, i) in MESES" :key="m" :class="['px-0.5 py-2 text-center font-bold text-[11px]', i === mesHoy ? 'text-orange-700' : '']">{{ m.slice(0, 3) }}</th>
+                                                <th class="py-2 pl-3 text-right">Total</th>
+                                                <th class="py-2"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="h in lista" :key="h.id" :data-hermano="h.id" class="group">
+                                                <td class="sticky left-0 z-10 bg-white group-hover:bg-orange-50 py-2 pr-3 border-t border-slate-100">
+                                                    <button type="button" class="font-bold text-slate-800 hover:text-orange-700 text-left leading-tight" title="Ver en Registrar" @click="irAHermano(h.id)">{{ h.nombre }}</button>
+                                                    <div class="text-[11px] text-slate-500 leading-tight">Último pagado: {{ mesTxt(apUltimo(h, tarifa)) }}</div>
+                                                </td>
+                                                <td v-for="(m, i) in MESES" :key="m" class="px-0.5 py-2 text-center border-t border-slate-100 group-hover:bg-orange-50"><span :class="['inline-flex w-6 h-6 rounded-md items-center justify-center text-xs font-extrabold', celda(h, i).c]" :title="`${m}: ${celda(h, i).t}${h.meses[i] && h.meses[i].p ? ' (' + fmtMoney(h.meses[i].p) + ')' : ''}`">{{ celda(h, i).s }}</span></td>
+                                                <td class="py-2 pl-3 text-right font-bold text-slate-800 whitespace-nowrap border-t border-slate-100 group-hover:bg-orange-50">{{ fmtMoney(apTotal(h)) }}</td>
+                                                <td class="py-2 whitespace-nowrap border-t border-slate-100 group-hover:bg-orange-50">
+                                                    <button class="text-slate-500 hover:text-orange-600 p-2" title="Editar" @click="herAbrir(h.id)"><i class="fa-solid fa-pen"></i></button>
+                                                    <button class="text-red-400 hover:text-red-600 p-2" title="Eliminar" @click="herBorrar(h.id)"><i class="fa-solid fa-trash"></i></button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
                                 </div>
+                                <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 mt-3">
+                                    <span v-for="(v, k) in CELDA" :key="k" class="inline-flex items-center gap-1"><span :class="['inline-flex w-5 h-5 rounded items-center justify-center text-[10px] font-extrabold', v.c]">{{ v.s }}</span>{{ v.t.charAt(0).toUpperCase() + v.t.slice(1) }}</span>
+                                </p>
                             </template>
                         </div>
                         <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="herAbrir()"><i class="fa-solid fa-user-plus mr-2"></i> Agregar hermano</button>
@@ -714,7 +825,7 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
                 </div>
             </div>
         </div>
-    </div>
+    </section>
 
     <!-- Ventana: agregar / editar hermano -->
     <div id="ap-her-modal" ref="herModal" class="modal-overlay fixed inset-0 z-[125] items-center justify-center p-4 bg-slate-900/60" role="dialog" @click.self="cerrarFuera(herModal)">

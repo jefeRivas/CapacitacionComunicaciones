@@ -79,3 +79,12 @@ export function balanceAnio(yd: AnioAportes | null | undefined, receptores: stri
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     return { aportado, gastado, disponible: aportado - gastado, sinRegistro: Math.max(0, aportado - recibidoRegistrado), porPersona };
 }
+
+// ---- ¿Está al día? (resumen y tablero de meses) ----
+// mesActual: 0 = enero … 11 = diciembre. Los meses antes de que empiece a aportar no se cobran.
+// Debe los meses desde el siguiente al último pagado completo hasta el mes actual (incluido).
+export function estadoHermano(h: Pick<Hermano, 'inicio' | 'meses'>, tarifa: number, mesActual: number): { alDia: boolean; debe: number } {
+    const desde = Math.max(h.inicio, apUltimo(h, tarifa) + 1);
+    const debe = Math.max(0, mesActual - desde + 1);
+    return { alDia: debe === 0, debe };
+}

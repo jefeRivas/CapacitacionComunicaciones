@@ -17,7 +17,7 @@ export function vigilarVersion() {
     document.addEventListener('visibilitychange', async () => {
         if (document.visibilityState !== 'visible') return;
         if (!(await hayVersionNueva())) return;
-        const editando = [...document.querySelectorAll('.modal-overlay.open')].some(m => m.id !== 'weekly-modal' && m.id !== 'more-sheet');
+        const editando = document.body.classList.contains('en-aportes') || [...document.querySelectorAll('.modal-overlay.open')].some(m => m.id !== 'weekly-modal' && m.id !== 'more-sheet');
         if (!editando) location.reload();
     });
 }

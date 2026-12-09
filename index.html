@@ -138,6 +138,10 @@
 
     </main>
 
+    <!-- Página de Aportes mensuales (solo administrador) con sus ventanas: componente de Vue src/aportes/Aportes.vue.
+         Mientras está abierta, <body> lleva la clase en-aportes y se ocultan las secciones de la app. -->
+    <div id="aportes" class="contents"></div>
+
     <!-- Modal: Programación semanal (componente de Vue: src/programacion/Semana.vue) -->
     <div id="semana"></div>
 
@@ -199,9 +203,6 @@
             </div>
         </div>
     </div>
-
-    <!-- Módulo de Aportes mensuales con sus ventanas (componente de Vue: src/aportes/Aportes.vue) -->
-    <div id="aportes"></div>
 
     <!-- Vista de impresión del inventario (PDF) -->
     <div id="inv-print"></div>

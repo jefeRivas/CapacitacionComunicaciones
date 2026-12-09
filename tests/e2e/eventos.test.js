@@ -33,7 +33,9 @@ const horaCO = (ms) => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Bog
     };
     const ahora = Date.now();
     await add('Reunión de oración del equipo', fechaCO(ahora + 26 * 3600e3), '19:00', 'Salón 2. Traer Biblia.');
-    await add('Ensayo general', fechaCO(ahora + 2 * 3600e3), horaCO(ahora + 2 * 3600e3));
+    // «Hoy»: dentro de 2 horas, pero sin pasar de las 11:59 p. m. de Colombia (si no, de noche quedaría para mañana)
+    const tHoy = Math.min(ahora + 2 * 3600e3, Date.parse(fechaCO(ahora) + 'T23:59:00-05:00'));
+    await add('Ensayo general', fechaCO(tHoy), horaCO(tHoy));
     await add('Evento que ya pasó', fechaCO(ahora - 5 * 3600e3), horaCO(ahora - 5 * 3600e3));
     await add('Sin fecha', '', '', '');
     await page.click('#cfg-eventos-container [data-ev="0"] .ev-titulo'); await page.waitForTimeout(300);

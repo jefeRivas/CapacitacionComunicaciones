@@ -178,3 +178,10 @@ th { background: #fff1e4; font-size: .8rem; text-transform: uppercase; letter-sp
     header, footer, .no-print { display: none !important; }
     .tab-content { display: block !important; }
 }
+
+/* Página de Aportes: ocupa el lugar de las secciones (el encabezado se queda) */
+body.en-aportes #swipe-area, body.en-aportes .nav-strip, body.en-aportes #bottom-nav, body.en-aportes #more-sheet { display: none !important; }
+/* Tablero de meses de Aportes (Hermanos): celdas compactas para que quepan los 12 meses */
+.tablero-meses th, .tablero-meses td { padding: .45rem .2rem; }
+.tablero-meses th:first-child, .tablero-meses td:first-child { padding-left: .75rem; padding-right: .75rem; }
+.tablero-meses th:nth-last-child(2), .tablero-meses td:nth-last-child(2) { padding-left: .6rem; }

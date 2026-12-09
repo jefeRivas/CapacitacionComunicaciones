@@ -45,3 +45,13 @@ pass('sin datos o sin gastos guardados (años anteriores a esta función) el bal
 assert.deepEqual(gastosValidos(anio).map(g => g.id), ['g1', 'g3']);
 assert.equal(numGasto(7), 'G-0007');
 pass('números de gasto y gastos válidos');
+
+const { estadoHermano } = require('../../src/aportes/calculo.ts');
+const h = (inicio, pagados, parcial = 0) => ({ inicio, meses: Array.from({ length: 12 }, (_, i) => i < pagados ? { p: 10000, t: 10000 } : i === pagados && parcial ? { p: parcial, t: 10000 } : { p: 0, t: 0 }) });
+assert.deepEqual(estadoHermano(h(0, 11), 10000, 10), { alDia: true, debe: 0 });     // pagó hasta noviembre, estamos en noviembre
+assert.deepEqual(estadoHermano(h(0, 12), 10000, 10), { alDia: true, debe: 0 });     // adelantado
+assert.deepEqual(estadoHermano(h(0, 9), 10000, 10), { alDia: false, debe: 2 });     // pagó hasta septiembre: debe octubre y noviembre
+assert.deepEqual(estadoHermano(h(0, 9, 5000), 10000, 10), { alDia: false, debe: 2 }); // octubre a medias sigue pendiente
+assert.deepEqual(estadoHermano({ inicio: 11, meses: h(0, 0).meses }, 10000, 10), { alDia: true, debe: 0 });   // empieza en diciembre
+assert.deepEqual(estadoHermano({ inicio: 8, meses: h(0, 0).meses }, 10000, 10), { alDia: false, debe: 3 });  // empezó en septiembre, nada pagado
+pass('al día y meses que debe (hasta el mes actual, desde que empieza a aportar; un mes a medias cuenta como pendiente)');
