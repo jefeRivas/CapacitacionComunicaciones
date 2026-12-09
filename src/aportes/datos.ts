@@ -53,7 +53,7 @@ export async function apTx<T>(year: number | null, fn: (yd: AnioAportes, cfg: Cf
         const ys = yRef ? await tx.get(yRef) : null;
         const cfg: CfgAportes = cs.exists() ? Object.assign(CFG_DEFECTO(), cs.data()) : CFG_DEFECTO();
         const yd = (yRef && ys) ? (ys.exists() ? ys.data() as AnioAportes : { anio: year as number, hermanos: [], abonos: [] }) : null;
-        if (yd) { yd.hermanos = yd.hermanos || []; yd.abonos = yd.abonos || []; }
+        if (yd) { yd.hermanos = yd.hermanos || []; yd.abonos = yd.abonos || []; yd.gastos = yd.gastos || []; }
         const res = fn(yd as AnioAportes, cfg);
         tx.set(cRef, cfg);
         if (yRef) tx.set(yRef, yd);

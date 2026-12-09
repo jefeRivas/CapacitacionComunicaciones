@@ -7,7 +7,7 @@ import { db, haySesion } from '../firebase.ts';
 import { showAlert } from '../ui/alerta.ts';
 import { sinTildes, esc } from '../util/texto.ts';
 import { apiInventario } from './api.ts';
-import { INV_CATEGORIAS, INV_ESTADOS, estadoDe, catDe, fechaHora, hoyCO, COLUMNAS_INV } from './datos.ts';
+import { INV_CATEGORIAS, INV_ESTADOS, estadoDe, catDe, fechaHora, hoyCO, COLUMNAS_INV, siguienteCodigo as siguienteCodigoDe } from './datos.ts';
 import TarjetaEquipo from './TarjetaEquipo.vue';
 import type { EquipoInv, ReporteInv, EstadoEquipo } from '../tipos.ts';
 
@@ -108,11 +108,7 @@ let codigoAuto = '';
 const nombreInput = ref<HTMLInputElement | null>(null);
 const categoriasForm = computed(() => { const cs = INV_CATEGORIAS.map(c => c.n); if (form.categoria && !cs.includes(form.categoria)) cs.push(form.categoria); return cs; });
 const ubicaciones = computed(() => [...new Set(eqs.value.map(x => x.ubicacion).filter(Boolean))]);
-function siguienteCodigo(categoria: string | undefined) {
-    const pre = catDe(categoria).p;
-    const nums = eqs.value.map(e => String(e.codigo || '').toUpperCase().match(new RegExp('^' + pre + '-(\\d+)$'))).filter((m): m is RegExpMatchArray => !!m).map(m => +m[1]);
-    return `${pre}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(2, '0')}`;
-}
+const siguienteCodigo = (categoria: string | undefined) => siguienteCodigoDe(eqs.value, categoria);
 function abrirEquipo(eq?: EquipoInv) {
     editando.value = eq || null;
     const e: Partial<EquipoInv> = eq || { categoria: 'Cámaras', cantidad: 1, estado: 'bueno', enUso: true, fechaIngreso: hoyCO() };

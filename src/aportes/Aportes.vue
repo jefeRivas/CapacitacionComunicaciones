@@ -2,18 +2,20 @@
      más las ventanas de agregar/editar hermano y del certificado. -->
 <script setup lang="ts">
 import { ref, reactive, computed, watch, nextTick } from 'vue';
-import { puente } from '../estado.ts';
+import { estado, puente } from '../estado.ts';
 import { showAlert } from '../ui/alerta.ts';
 import { joinEs } from '../util/texto.ts';
 import { MESES } from '../util/fechas.ts';
 import { triggerDownload } from '../util/lienzo.ts';
 import { AP_YEAR_INICIAL, AP_INICIALES } from '../datos/aportes-iniciales.ts';
-import { apMesEstado, apUltimo, apTotal, apSimular, fmtMoney, apSlug, apNorm, apFechaCorta, apFechaImg, apParseMonto, apSorted } from './calculo.ts';
-import { renderCertImage, renderReportImage, renderRecaudoImage, apBuildBlob, apShareBlob } from './imagenes.ts';
+import { apMesEstado, apUltimo, apTotal, apSimular, fmtMoney, apSlug, apNorm, apFechaCorta, apFechaImg, apParseMonto, apSorted, balanceAnio, numGasto } from './calculo.ts';
+import { renderCertImage, renderReportImage, renderRecaudoImage, renderGastosImage, apBuildBlob, apShareBlob } from './imagenes.ts';
+import { apiInventario } from '../inventario/api.ts';
+import { INV_CATEGORIAS, siguienteCodigo, fechaCorta, hoyCO } from '../inventario/datos.ts';
 import { ap, iniciarAportes, detenerAportes, apE, apTx, apErr } from './datos.ts';
 import { panelAportes } from './panel.ts';
-import type { Abono, Hermano } from '../tipos.ts';
-import type { DatosCert, DatosRecaudo, DatosReporte } from './imagenes.ts';
+import type { Abono, Hermano, Gasto, TipoGasto, EquipoInv } from '../tipos.ts';
+import type { DatosCert, DatosRecaudo, DatosReporte, DatosGastos } from './imagenes.ts';
 
 const modal = ref<HTMLElement | null>(null), herModal = ref<HTMLElement | null>(null), certModal = ref<HTMLElement | null>(null);
 const tab = ref('reg');
@@ -21,6 +23,7 @@ type Tab = { n: string; i: string; t: string; base: string };
 const TABS: Tab[] = [
     { n: 'reg', i: 'fa-hand-holding-dollar', t: 'Registrar', base: '' },
     { n: 'her', i: 'fa-users', t: 'Hermanos', base: ' hover:text-orange-600' },
+    { n: 'gas', i: 'fa-receipt', t: 'Gastos', base: ' hover:text-orange-600' },
     { n: 'rep', i: 'fa-chart-column', t: 'Reporte', base: ' hover:text-orange-600' },
     { n: 'set', i: 'fa-sliders', t: 'Ajustes', base: ' hover:text-orange-600' }
 ];
@@ -211,11 +214,92 @@ async function herBorrar(id: string) {
     } catch (e) { apErr(e, 'No se pudo eliminar'); }
 }
 
+// ---- Gastos y compras del equipo ----
+const gasYearSel = ref('');
+const gasYear = computed(() => parseInt(gasYearSel.value, 10) || yn.value);
+const gasAnioActual = computed(() => gasYear.value === yn.value);
+const gasDatos = computed(() => ap.years[String(gasYear.value)] || null);
+const bal = computed(() => balanceAnio(gasDatos.value, gasAnioActual.value ? (ap.cfg.receptores || []) : []));
+const gastosLista = computed(() => ((gasDatos.value && gasDatos.value.gastos) || []).slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || b.n - a.n));
+const tipoTxt = (t: TipoGasto) => t === 'equipo' ? 'Equipo' : 'Servicio';
+const gasto = reactive({ abierto: false, tipo: 'equipo' as TipoGasto, descripcion: '', monto: '', fecha: '', pagadoPor: '', proveedor: '', nota: '', alInventario: true, categoria: 'Cámaras', cantidad: '1' });
+const gastoForm = ref<HTMLElement | null>(null), gastoDesc = ref<HTMLInputElement | null>(null);
+async function nuevoGasto() {
+    if (!cur.value) { showAlert('Falta iniciar el año', 'Primero inicia el año o importa los datos en la pestaña Registrar.', true); return; }
+    Object.assign(gasto, { abierto: true, tipo: 'equipo', descripcion: '', monto: '', fecha: hoyCO(), pagadoPor: '', proveedor: '', nota: '', alInventario: true, categoria: 'Cámaras', cantidad: '1' });
+    await nextTick();
+    gastoForm.value!.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    gastoDesc.value!.focus();
+}
+async function guardarGasto() {
+    const descripcion = gasto.descripcion.trim().replace(/\s+/g, ' '), monto = apParseMonto(gasto.monto), fecha = gasto.fecha, pagadoPor = gasto.pagadoPor;
+    const proveedor = gasto.proveedor.trim(), nota = gasto.nota.trim(), tipo = gasto.tipo;
+    const alInventario = tipo === 'equipo' && gasto.alInventario, categoria = gasto.categoria, cantidad = Math.max(1, Math.round(+gasto.cantidad) || 1);
+    if (descripcion.length < 2) { showAlert('Falta qué se compró', 'Escribe qué equipo se compró o qué servicio se pagó.', true); return; }
+    if (!monto) { showAlert('Falta el valor', 'Escribe cuánto costó.', true); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { showAlert('Falta la fecha', 'Elige la fecha de la compra.', true); return; }
+    if (!pagadoPor) { showAlert('Falta quién pagó', 'Selecciona quién pagó (de la lista de quienes reciben los aportes).', true); return; }
+    await conBoton('gasto', async () => {
+        let g: Gasto;
+        try {
+            g = await apTx(yn.value, (yd, cfg) => {
+                const n = (cfg.consecutivoGasto || 0) + 1; cfg.consecutivoGasto = n;
+                const nuevo: Gasto = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), n, tipo, descripcion, monto, fecha, pagadoPor, registrado: new Date().toISOString(), anulado: false };
+                if (proveedor) nuevo.proveedor = proveedor;
+                if (nota) nuevo.nota = nota;
+                yd.gastos!.push(nuevo);
+                return nuevo;
+            });
+        } catch (e) { apErr(e, 'No se pudo registrar el gasto'); return; }
+        gasto.abierto = false;
+        if (!alInventario) { showAlert('Gasto registrado', `Se registró el gasto ${numGasto(g.n)} por ${fmtMoney(monto)}.`); return; }
+        // El equipo comprado se agrega al inventario y queda enlazado con el gasto
+        try {
+            const codigo = siguienteCodigo(estado.inventario.equipos, categoria);
+            const r = await apiInventario('guardarEquipo', { equipo: { nombre: descripcion, codigo, categoria, cantidad, fechaIngreso: fecha, estado: 'bueno', enUso: true,
+                observaciones: `Compra ${numGasto(g.n)}: ${fmtMoney(monto)}, pagó ${pagadoPor}${proveedor ? ' (' + proveedor + ')' : ''}.` } }, true);
+            const eq = r.equipo as EquipoInv;
+            await apTx(yn.value, (yd) => { const x = yd.gastos!.find(z => z.id === g.id); if (x) { x.equipoId = eq.id; x.equipoCodigo = eq.codigo || ''; } });
+            showAlert('Gasto registrado', `Se registró el gasto ${numGasto(g.n)} por ${fmtMoney(monto)} y el equipo quedó en el inventario con el código ${eq.codigo}.`);
+        } catch (e) {
+            showAlert('Gasto registrado, falta el inventario', `El gasto ${numGasto(g.n)} quedó registrado, pero no se pudo agregar el equipo al inventario (${(e as Error).message}). Agrégalo desde la pestaña Inventario.`, true);
+        }
+    });
+}
+async function anularGasto(id: string) {
+    const g = gastosLista.value.find(x => x.id === id); if (!g) return;
+    if (!confirm(`¿Anular el gasto ${numGasto(g.n)} (${g.descripcion}, ${fmtMoney(g.monto)})? Queda en el historial marcado como anulado y deja de restar del balance.`)) return;
+    try {
+        await apTx(yn.value, (yd) => {
+            const x = yd.gastos!.find(z => z.id === id);
+            if (!x || x.anulado) throw apE('Este gasto ya no se puede anular.');
+            x.anulado = true; x.anuladoFecha = new Date().toISOString();
+        });
+        if (g.equipoCodigo) showAlert('Gasto anulado', `El equipo ${g.equipoCodigo} sigue en el inventario. Si no corresponde, elimínalo desde la pestaña Inventario.`);
+    } catch (e) { apErr(e, 'No se pudo anular'); }
+}
+function datosGastos(): DatosGastos {
+    return { anio: gasYear.value, fecha: new Date().toISOString(), aportado: bal.value.aportado, gastado: bal.value.gastado, disponible: bal.value.disponible,
+        filas: gastosLista.value.filter(g => !g.anulado).slice().reverse().map(g => ({ fecha: g.fecha, descripcion: g.descripcion, tipo: tipoTxt(g.tipo), pagadoPor: g.pagadoPor, monto: g.monto, num: numGasto(g.n) })) };
+}
+async function imagenGastos(compartir: boolean) {
+    await conBoton(compartir ? 'gasSh' : 'gasDl', async () => {
+        const d = datosGastos();
+        try {
+            const blob = await apBuildBlob(renderGastosImage, d), name = `gastos-aportes-${d.anio}.png`;
+            if (compartir) await apShareBlob(blob, name, 'Gastos y balance ' + d.anio); else triggerDownload(blob, name);
+        } catch (e) { console.error(e); showAlert('No se pudo generar la imagen', 'Inténtalo de nuevo.', true); }
+    });
+}
+
 // ---- Reporte ----
 const repModo = ref('her');
 const repYearSel = ref('');
 const repYears = computed(() => { const ys = yearsList.value.slice(); if (!ys.includes(yn.value)) ys.unshift(yn.value); return ys; });
-watch(repYears, (ys) => { if (!ys.map(String).includes(repYearSel.value)) repYearSel.value = String(yn.value); }, { immediate: true });
+watch(repYears, (ys) => {
+    if (!ys.map(String).includes(repYearSel.value)) repYearSel.value = String(yn.value);
+    if (!ys.map(String).includes(gasYearSel.value)) gasYearSel.value = String(yn.value);
+}, { immediate: true });
 const repYear = computed(() => parseInt(repYearSel.value, 10) || yn.value);
 function repData(y: number): DatosReporte | null {
     const yd = ap.years[String(y)]; if (!yd) return null;
@@ -330,7 +414,7 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
                 </div>
             </div>
             <div class="flex border-b border-slate-200 bg-white px-1 sm:px-4">
-                <button v-for="t in TABS" :id="'ap-tab-' + t.n" :key="t.n" :class="claseTab(t)" @click="cambiarTab(t.n)"><i :class="`fa-solid ${t.i} block sm:inline mb-0.5 sm:mb-0 sm:mr-1`"></i> {{ t.t }}</button>
+                <button v-for="t in TABS" :id="'ap-tab-' + t.n" :key="t.n" :class="claseTab(t)" @click="cambiarTab(t.n)"><i :class="`fa-solid ${t.i} block! sm:inline-block! mb-0.5 sm:mb-0 sm:mr-1`"></i> {{ t.t }}</button>
             </div>
             <div class="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-50">
 
@@ -431,6 +515,127 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
                             </template>
                         </div>
                         <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="herAbrir()"><i class="fa-solid fa-user-plus mr-2"></i> Agregar hermano</button>
+                    </div>
+                </div>
+
+                <!-- Gastos -->
+                <div id="ap-pane-gas" :class="['space-y-4', { hidden: tab !== 'gas' }]">
+                    <div id="ap-balance" class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="flex flex-wrap items-end justify-between gap-3 mb-3">
+                            <h3 class="font-bold text-slate-700">Balance {{ gasYear }}</h3>
+                            <div>
+                                <label for="ap-gas-year" class="block text-xs font-bold text-slate-500 uppercase mb-1">Año</label>
+                                <select id="ap-gas-year" v-model="gasYearSel" class="border-2 border-orange-200 bg-white rounded-lg p-2 text-base font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-400"><option v-for="y in repYears" :key="y" :value="String(y)">{{ y }}</option></select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="rounded-xl bg-orange-50 border border-orange-200 p-2 sm:p-3"><div class="text-[11px] font-bold text-slate-500 uppercase">Aportado</div><div id="ap-bal-aportado" class="text-base sm:text-xl font-extrabold text-slate-800">{{ fmtMoney(bal.aportado) }}</div></div>
+                            <div class="rounded-xl bg-red-50 border border-red-200 p-2 sm:p-3"><div class="text-[11px] font-bold text-slate-500 uppercase">Gastado</div><div id="ap-bal-gastado" class="text-base sm:text-xl font-extrabold text-red-700">{{ fmtMoney(bal.gastado) }}</div></div>
+                            <div :class="['rounded-xl border p-2 sm:p-3', bal.disponible < 0 ? 'bg-red-50 border-red-300' : 'bg-emerald-50 border-emerald-200']"><div class="text-[11px] font-bold text-slate-500 uppercase">Disponible</div><div id="ap-bal-disponible" :class="['text-base sm:text-xl font-extrabold', bal.disponible < 0 ? 'text-red-700' : 'text-emerald-700']">{{ fmtMoney(bal.disponible) }}</div></div>
+                        </div>
+                        <div v-if="bal.porPersona.length" class="mt-4">
+                            <p class="text-xs font-bold text-slate-500 uppercase mb-1">En manos de cada persona</p>
+                            <ul id="ap-bal-personas" class="divide-y divide-slate-100 text-sm">
+                                <li v-for="p in bal.porPersona" :key="p.nombre" class="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
+                                    <span class="font-bold text-slate-800">{{ p.nombre }}</span>
+                                    <span class="text-slate-600">Recibió {{ fmtMoney(p.recibido) }} · Gastó {{ fmtMoney(p.gastado) }} · <strong :class="p.enMano < 0 ? 'text-red-700' : 'text-emerald-700'">Tiene {{ fmtMoney(p.enMano) }}</strong></span>
+                                </li>
+                            </ul>
+                            <p class="text-xs text-slate-500 mt-2">Calculado con los abonos y gastos registrados en la app.<template v-if="bal.sinRegistro">{{ ' ' }}Además hay {{ fmtMoney(bal.sinRegistro) }} de aportes sin registro de quién los recibió (cargados del Excel o traídos del año anterior).</template></p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+                            <h3 class="font-bold text-slate-700">Gastos y compras {{ gasYear }}</h3>
+                            <button v-if="gasAnioActual" id="ap-gas-btn" class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="nuevoGasto"><i class="fa-solid fa-plus mr-1"></i> Registrar gasto</button>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-3">Compras de equipos y pagos de servicios hechos con el dinero de los aportes. Se restan del balance.</p>
+
+                        <div id="ap-gas-form" ref="gastoForm" :class="['border-2 border-orange-300 rounded-xl p-3 sm:p-4 mb-4 space-y-3 bg-orange-50/40', { hidden: !gasto.abierto }]">
+                            <h4 class="font-bold text-slate-800"><i class="fa-solid fa-receipt text-orange-500 mr-1"></i> Nuevo gasto</h4>
+                            <div>
+                                <span class="block text-xs font-bold text-slate-500 uppercase mb-1">¿Qué fue?</span>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button id="ap-gas-tipo-equipo" type="button" :class="['rounded-lg py-2.5 font-bold text-sm border-2', gasto.tipo === 'equipo' ? 'bg-orange-600 border-orange-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50']" @click="gasto.tipo = 'equipo'"><i class="fa-solid fa-video mr-1"></i> Un equipo</button>
+                                    <button id="ap-gas-tipo-servicio" type="button" :class="['rounded-lg py-2.5 font-bold text-sm border-2', gasto.tipo === 'servicio' ? 'bg-orange-600 border-orange-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50']" @click="gasto.tipo = 'servicio'"><i class="fa-solid fa-screwdriver-wrench mr-1"></i> Un servicio</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="ap-gas-desc" class="block text-xs font-bold text-slate-500 uppercase mb-1">{{ gasto.tipo === 'equipo' ? 'Equipo que se compró' : 'Servicio que se pagó' }}</label>
+                                <input id="ap-gas-desc" ref="gastoDesc" v-model="gasto.descripcion" type="text" maxlength="80" autocomplete="off" :placeholder="gasto.tipo === 'equipo' ? 'Ej. Micrófono inalámbrico Shure' : 'Ej. Reparación de la cámara 2'" class="w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label for="ap-gas-monto" class="block text-xs font-bold text-slate-500 uppercase mb-1">Valor ($)</label>
+                                    <input id="ap-gas-monto" v-model="gasto.monto" type="text" inputmode="numeric" autocomplete="off" placeholder="Ej. 85000" class="w-full border border-slate-300 bg-white p-3 rounded-lg text-base font-bold focus:ring-2 focus:ring-orange-500 outline-none">
+                                </div>
+                                <div>
+                                    <label for="ap-gas-fecha" class="block text-xs font-bold text-slate-500 uppercase mb-1">Fecha</label>
+                                    <input id="ap-gas-fecha" v-model="gasto.fecha" type="date" class="w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none">
+                                </div>
+                            </div>
+                            <div>
+                                <label for="ap-gas-paga" class="block text-xs font-bold text-slate-500 uppercase mb-1">Pagó</label>
+                                <select id="ap-gas-paga" v-model="gasto.pagadoPor" class="w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none"><option value="">¿Quién pagó?</option><option v-for="r in ap.cfg.receptores || []" :key="r" :value="r">{{ r }}</option></select>
+                            </div>
+                            <div class="grid sm:grid-cols-2 gap-2">
+                                <div>
+                                    <label for="ap-gas-prov" class="block text-xs font-bold text-slate-500 uppercase mb-1">Dónde / a quién (opcional)</label>
+                                    <input id="ap-gas-prov" v-model="gasto.proveedor" type="text" maxlength="60" autocomplete="off" placeholder="Ej. Almacén Sonido Pro" class="w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none">
+                                </div>
+                                <div>
+                                    <label for="ap-gas-nota" class="block text-xs font-bold text-slate-500 uppercase mb-1">Nota (opcional)</label>
+                                    <input id="ap-gas-nota" v-model="gasto.nota" type="text" maxlength="120" autocomplete="off" placeholder="Ej. Incluye baterías" class="w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none">
+                                </div>
+                            </div>
+                            <div v-if="gasto.tipo === 'equipo'" id="ap-gas-inv" class="bg-sky-50 border border-sky-200 rounded-lg p-3 space-y-2">
+                                <p class="text-sm font-bold text-sky-900"><i class="fa-solid fa-boxes-stacked mr-1"></i> ¿Agregar este equipo al inventario?</p>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button id="ap-gas-inv-si" type="button" :class="['rounded-lg py-2 font-bold text-sm border-2', gasto.alInventario ? 'bg-sky-600 border-sky-600 text-white' : 'bg-white border-slate-300 text-slate-600']" @click="gasto.alInventario = true">Sí, agregarlo</button>
+                                    <button id="ap-gas-inv-no" type="button" :class="['rounded-lg py-2 font-bold text-sm border-2', !gasto.alInventario ? 'bg-sky-600 border-sky-600 text-white' : 'bg-white border-slate-300 text-slate-600']" @click="gasto.alInventario = false">No</button>
+                                </div>
+                                <div v-if="gasto.alInventario" class="grid grid-cols-3 gap-2">
+                                    <div class="col-span-2">
+                                        <label for="ap-gas-cat" class="block text-xs font-bold text-slate-500 uppercase mb-1">Categoría</label>
+                                        <select id="ap-gas-cat" v-model="gasto.categoria" class="w-full border border-slate-300 bg-white p-2.5 rounded-lg text-base focus:ring-2 focus:ring-sky-500 outline-none"><option v-for="c in INV_CATEGORIAS" :key="c.n" :value="c.n">{{ c.n }}</option></select>
+                                    </div>
+                                    <div>
+                                        <label for="ap-gas-cant" class="block text-xs font-bold text-slate-500 uppercase mb-1">Cantidad</label>
+                                        <input id="ap-gas-cant" v-model="gasto.cantidad" type="number" min="1" class="w-full border border-slate-300 bg-white p-2.5 rounded-lg text-base focus:ring-2 focus:ring-sky-500 outline-none">
+                                    </div>
+                                </div>
+                                <p v-if="gasto.alInventario" class="text-xs text-sky-800">Quedará en buen estado y «En uso», con el código {{ siguienteCodigo(estado.inventario.equipos, gasto.categoria) }}. Después puedes completar marca, referencia y ubicación en Inventario.</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg" @click="gasto.abierto = false">Cancelar</button>
+                                <button id="ap-gas-guardar" :disabled="!!ocupado.gasto" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-lg" @click="guardarGasto">
+                                    <template v-if="ocupado.gasto"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Guardando...</template>
+                                    <template v-else><i class="fa-solid fa-check mr-1"></i> Registrar gasto</template>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="ap-gas-list">
+                            <p v-if="!gastosLista.length" class="text-sm text-slate-500 text-center py-4">{{ gasDatos ? 'No hay gastos registrados en ' + gasYear + '.' : 'No hay datos de este año.' }}</p>
+                            <div v-for="g in gastosLista" :key="g.id" :data-gasto="g.id" :class="['py-3 border-b border-slate-100 last:border-0', { 'opacity-60': g.anulado }]">
+                                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span :class="['font-extrabold text-slate-800', { 'line-through': g.anulado }]">{{ fmtMoney(g.monto) }}</span>
+                                    <span class="text-xs text-slate-500">{{ numGasto(g.n) }} · {{ fechaCorta(g.fecha) }}</span>
+                                </div>
+                                <div class="text-sm font-semibold text-slate-700"><span :class="['text-[11px] font-extrabold uppercase rounded-full px-2 py-0.5 mr-1 align-middle', g.tipo === 'equipo' ? 'bg-orange-100 text-orange-700' : 'bg-violet-100 text-violet-700']">{{ tipoTxt(g.tipo) }}</span>{{ g.descripcion }}</div>
+                                <div class="text-xs text-slate-500 mt-0.5">Pagó {{ g.pagadoPor }}<template v-if="g.proveedor"> · {{ g.proveedor }}</template><template v-if="g.equipoCodigo"> · <span class="font-bold text-sky-700"><i class="fa-solid fa-boxes-stacked mr-1"></i>En inventario: {{ g.equipoCodigo }}</span></template><template v-if="g.anulado"> · <span class="font-bold text-red-600">ANULADO</span></template></div>
+                                <p v-if="g.nota" class="text-xs text-slate-500 italic mt-0.5">{{ g.nota }}</p>
+                                <button v-if="!g.anulado && gasAnioActual" class="mt-2 text-xs bg-red-50 text-red-600 hover:bg-red-100 font-bold px-3 py-1.5 rounded" @click="anularGasto(g.id)"><i class="fa-solid fa-ban mr-1"></i> Anular</button>
+                            </div>
+                        </div>
+                        <div v-if="gastosLista.length" class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-200">
+                            <span class="font-extrabold text-slate-800">Total gastado: {{ fmtMoney(bal.gastado) }}</span>
+                            <div class="flex flex-wrap gap-2">
+                                <button id="ap-gas-dl" :disabled="!!ocupado.gasDl" class="bg-white border-2 border-orange-300 text-orange-700 hover:bg-orange-50 font-bold py-2 px-4 rounded-full text-sm" @click="imagenGastos(false)"><template v-if="ocupado.gasDl"><i class="fa-solid fa-spinner fa-spin mr-1"></i> {{ GENERANDO }}</template><template v-else><i class="fa-solid fa-download mr-1"></i> Descargar imagen</template></button>
+                                <button id="ap-gas-sh" :disabled="!!ocupado.gasSh" :class="['bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-4 rounded-full text-sm', { hidden: !puedeCompartir }]" @click="imagenGastos(true)"><template v-if="ocupado.gasSh"><i class="fa-solid fa-spinner fa-spin mr-1"></i> {{ GENERANDO }}</template><template v-else><i class="fa-solid fa-share-nodes mr-1"></i> Compartir</template></button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

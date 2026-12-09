@@ -1,6 +1,6 @@
 // Cálculo de los aportes (sin acceso a la base de datos ni a la pantalla).
 import { MESES } from '../util/fechas.ts';
-import type { Hermano, MesAporte, Aplicacion, CfgAportes } from '../tipos.ts';
+import type { Hermano, MesAporte, Aplicacion, CfgAportes, AnioAportes, Gasto } from '../tipos.ts';
 
 export const CFG_DEFECTO = (): CfgAportes => ({ tarifa: 10000, receptores: ['Maritza Sánchez', 'Jeferson Rivas'], consecutivo: 0 });
 
@@ -39,7 +39,7 @@ export function apSimular(h: Hermano, monto: number, tarifa: number): Simulacion
     const tmp = { inicio: h.inicio, meses };
     return { meses, saldo: credito, aplic, cubiertos, antes, despues: apUltimo(tmp, tarifa), saldoAntes: h.saldo || 0 };
 }
-export const fmtMoney = (n: unknown): string => '$' + Math.round(Number(n) || 0).toLocaleString('es-CO');
+export const fmtMoney = (n: unknown): string => { const v = Math.round(Number(n) || 0); return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('es-CO'); };
 
 export const apSlug = (s: unknown): string => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 export const apNorm = (s: unknown): string => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -50,3 +50,32 @@ export const apParseMonto = (v: unknown): number => parseInt(String(v || '').rep
 export const apSorted = <T extends { nombre: string }>(arr: T[]): T[] => arr.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 export const nombreMes = (i: number): string =>
  MESES[i];
+
+// ---- Gastos y balance del año ----
+export const numGasto = (n: number | undefined): string => 'G-' + String(n || 0).padStart(4, '0');
+export const gastosValidos = (yd: Pick<AnioAportes, 'gastos'> | null | undefined): Gasto[] => ((yd && yd.gastos) || []).filter(g => !g.anulado);
+export interface Balance {
+    aportado: number;            // total aportado en el año (todos los hermanos, incluido el saldo a favor)
+    gastado: number;             // gastos registrados (sin los anulados)
+    disponible: number;          // aportado − gastado
+    sinRegistro: number;         // aportes sin registro de quién los recibió (cargados del Excel o del año anterior)
+    porPersona: { nombre: string; recibido: number; gastado: number; enMano: number }[];
+}
+// Balance del año: cuánto entró, cuánto se gastó y cuánto debería tener cada persona que recibe o paga.
+export function balanceAnio(yd: AnioAportes | null | undefined, receptores: string[] = []): Balance {
+    const hermanos = (yd && yd.hermanos) || [];
+    const aportado = hermanos.reduce((s, h) => s + apTotal(h), 0);
+    const abonos = ((yd && yd.abonos) || []).filter(a => a.tipo !== 'saldo' && !a.anulado);
+    const gastos = gastosValidos(yd);
+    const gastado = gastos.reduce((s, g) => s + (g.monto || 0), 0);
+    const recibidoRegistrado = abonos.reduce((s, a) => s + (a.monto || 0), 0);
+    const personas = new Map<string, { recibido: number; gastado: number }>();
+    const de = (n: string) => { if (!personas.has(n)) personas.set(n, { recibido: 0, gastado: 0 }); return personas.get(n)!; };
+    receptores.forEach(r => de(r));
+    abonos.forEach(a => { if (a.recibio) de(a.recibio).recibido += a.monto || 0; });
+    gastos.forEach(g => { if (g.pagadoPor) de(g.pagadoPor).gastado += g.monto || 0; });
+    const porPersona = [...personas.entries()]
+        .map(([nombre, v]) => ({ nombre, ...v, enMano: v.recibido - v.gastado }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    return { aportado, gastado, disponible: aportado - gastado, sinRegistro: Math.max(0, aportado - recibidoRegistrado), porPersona };
+}

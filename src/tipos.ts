@@ -90,8 +90,26 @@ export interface Abono {
     anulado: boolean;
     anuladoFecha?: string;
 }
-export interface AnioAportes { anio: number; hermanos: Hermano[]; abonos: Abono[] }
-export interface CfgAportes { tarifa: number; receptores: string[]; consecutivo: number }
+// Gasto o compra del equipo (pagado con el dinero de los aportes)
+export type TipoGasto = 'equipo' | 'servicio';
+export interface Gasto {
+    id: string;
+    n: number;                   // número consecutivo del gasto (G-0001)
+    tipo: TipoGasto;
+    descripcion: string;         // qué se compró o pagó
+    monto: number;
+    fecha: string;               // 'YYYY-MM-DD' (día de la compra)
+    pagadoPor: string;           // quién pagó (de la lista de quienes reciben abonos)
+    proveedor?: string;          // dónde se compró / quién prestó el servicio
+    nota?: string;
+    equipoId?: string;           // equipo creado en el inventario con esta compra
+    equipoCodigo?: string;
+    registrado: string;          // ISO: cuándo se registró en la app
+    anulado: boolean;
+    anuladoFecha?: string;
+}
+export interface AnioAportes { anio: number; hermanos: Hermano[]; abonos: Abono[]; gastos?: Gasto[] }
+export interface CfgAportes { tarifa: number; receptores: string[]; consecutivo: number; consecutivoGasto?: number }
 
 // ---------- Otros ----------
 export interface CumpleDelDia { id: string; nombre: string; fecha: string }   // fecha 'YYYY-MM-DD'

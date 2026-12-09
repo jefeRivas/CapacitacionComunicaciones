@@ -158,3 +158,55 @@ export function renderRecaudoImage(ctx: Ctx, W: number, H: number, d: DatosRecau
     ctx.textAlign = 'center'; ctx.fillStyle = '#9a3412'; ctx.font = `600 20px ${IMG_FONT}`; ctx.fillText('Generado el ' + apFechaTxt(d.fecha), W / 2, y + 10);
     return apFooter(ctx, W, y + 20);
 }
+
+// ---- Gastos del año y balance (para compartir con el equipo) ----
+export interface DatosGastos {
+    anio: number; fecha: string;
+    aportado: number; gastado: number; disponible: number;
+    filas: { fecha: string; descripcion: string; tipo: string; pagadoPor: string; monto: number; num: string }[];
+}
+const fechaCortaImg = (f: string) => { const [y, m, d] = f.split('-'); return `${d}/${m}/${y}`; };
+export function renderGastosImage(ctx: Ctx, W: number, H: number, d: DatosGastos): number {
+    const PAD = 40, innerW = W - PAD * 2;
+    ctx.fillStyle = '#fff7ed'; ctx.fillRect(0, 0, W, H || 9000); ctx.textBaseline = 'alphabetic';
+    let y = apHeader(ctx, W, PAD, `Gastos y balance · ${d.anio}`);
+    const X1 = PAD + 28, X3 = W - PAD - 28;
+    // Balance
+    const balH = 3 * 64 + 24;
+    ctx.fillStyle = '#ffffff'; rrPath(ctx, PAD, y, innerW, balH, 24); ctx.fill();
+    ctx.strokeStyle = '#fdba74'; ctx.lineWidth = 2; ctx.stroke();
+    [['Total aportado', d.aportado, '#334155'], ['Total gastado', d.gastado, '#b91c1c'], ['Disponible', d.disponible, d.disponible < 0 ? '#b91c1c' : '#047857']].forEach(([l, v, c], i) => {
+        const ly = y + 12 + i * 64 + 44;
+        ctx.textAlign = 'left'; ctx.fillStyle = '#9a3412'; ctx.font = `800 26px ${IMG_FONT}`; ctx.fillText(String(l), X1, ly);
+        ctx.textAlign = 'right'; ctx.fillStyle = String(c); ctx.font = `800 ${i === 2 ? 34 : 28}px ${IMG_FONT}`; ctx.fillText(fmtMoney(v), X3, ly);
+    });
+    y += balH + 28;
+    // Lista de gastos
+    const rowH = 76, headRow = 56, totalH = headRow + Math.max(1, d.filas.length) * rowH + 70;
+    ctx.fillStyle = '#ffffff'; rrPath(ctx, PAD, y, innerW, totalH, 24); ctx.fill();
+    ctx.strokeStyle = '#fdba74'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.save(); rrPath(ctx, PAD, y, innerW, totalH, 24); ctx.clip();
+    const XF = X1, XD = PAD + 170;
+    ctx.fillStyle = '#ffedd5'; ctx.fillRect(PAD, y, innerW, headRow);
+    ctx.fillStyle = '#c2410c'; ctx.font = `800 20px ${IMG_FONT}`; ctx.textAlign = 'left';
+    ctx.fillText('FECHA', XF, y + 36); ctx.fillText('GASTO · PAGÓ', XD, y + 36);
+    ctx.textAlign = 'right'; ctx.fillText('VALOR', X3, y + 36);
+    let ry = y + headRow;
+    if (!d.filas.length) { ctx.textAlign = 'left'; ctx.fillStyle = '#64748b'; ctx.font = `600 22px ${IMG_FONT}`; ctx.fillText('Sin gastos registrados este año', XF, ry + 46); ry += rowH; }
+    d.filas.forEach((f, i) => {
+        if (i % 2) { ctx.fillStyle = '#fff7ed'; ctx.fillRect(PAD, ry, innerW, rowH); }
+        ctx.textAlign = 'left'; ctx.fillStyle = '#475569'; ctx.font = `700 22px ${IMG_FONT}`; ctx.fillText(fechaCortaImg(f.fecha), XF, ry + 33);
+        ctx.fillStyle = '#94a3b8'; ctx.font = `700 16px ${IMG_FONT}`; ctx.fillText(f.num, XF, ry + 58);
+        ctx.fillStyle = '#1e293b'; ctx.font = `800 24px ${IMG_FONT}`; ctx.fillText(apFit(ctx, f.descripcion, X3 - XD - 190), XD, ry + 33);
+        ctx.fillStyle = '#64748b'; ctx.font = `600 19px ${IMG_FONT}`; ctx.fillText(apFit(ctx, `${f.tipo} · Pagó ${f.pagadoPor}`, X3 - XD - 190), XD, ry + 60);
+        ctx.textAlign = 'right'; ctx.fillStyle = '#1e293b'; ctx.font = `800 25px ${IMG_FONT}`; ctx.fillText(fmtMoney(f.monto), X3, ry + 45);
+        ry += rowH;
+    });
+    ctx.fillStyle = '#fed7aa'; ctx.fillRect(PAD, ry, innerW, 70);
+    ctx.fillStyle = '#9a3412'; ctx.font = `800 28px ${IMG_FONT}`; ctx.textAlign = 'left'; ctx.fillText('TOTAL GASTADO', X1, ry + 45);
+    ctx.textAlign = 'right'; ctx.fillText(fmtMoney(d.gastado), X3, ry + 45);
+    ctx.restore();
+    y += totalH + 30;
+    ctx.textAlign = 'center'; ctx.fillStyle = '#9a3412'; ctx.font = `600 20px ${IMG_FONT}`; ctx.fillText('Generado el ' + apFechaTxt(d.fecha), W / 2, y + 10);
+    return apFooter(ctx, W, y + 20);
+}

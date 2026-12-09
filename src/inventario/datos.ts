@@ -16,6 +16,12 @@ export const INV_ESTADOS: Record<EstadoEquipo, EstiloEstado> = {
 };
 export const estadoDe = (e: Pick<EquipoInv, 'estado'>): EstiloEstado => (e.estado && INV_ESTADOS[e.estado]) || INV_ESTADOS.bueno;
 export const catDe = (n: string | undefined): CategoriaInv => INV_CATEGORIAS.find(c => c.n === n) || INV_CATEGORIAS[INV_CATEGORIAS.length - 1];
+// Siguiente código libre de una categoría (CAM-01, CAM-02…), según los equipos que ya existen
+export function siguienteCodigo(equipos: Pick<EquipoInv, 'codigo'>[], categoria: string | undefined): string {
+    const pre = catDe(categoria).p;
+    const nums = equipos.map(e => String(e.codigo || '').toUpperCase().match(new RegExp('^' + pre + '-(\\d+)$'))).filter((m): m is RegExpMatchArray => !!m).map(m => +m[1]);
+    return `${pre}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(2, '0')}`;
+}
 export const fechaCorta = (iso: string | undefined): string => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y}`; };
 export const fechaHora = (ms: number | undefined): string => new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms as number)).replace(/\s+/g, ' ');
 export const hoyCO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
