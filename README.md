@@ -12,6 +12,7 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 | `src/contenido/` | Módulos de capacitación (**Inicio, Cámaras, Textos, Transmisión, Sonido, Esquema**): texto fijo que se edita directamente en cada archivo `.vue`. |
 | `src/notificaciones/` | Notificaciones push (`push.ts`: activar, renovar, avisos y recordatorios) y el botón de la campana (`Campana.vue`). |
 | `src/aportes/` | **Aportes** como página completa (dirección `#aportes`, solo administrador) hecha con Vue (`Aportes.vue`: resumen, abonos, tablero de meses por hermano, **gastos y compras** con su balance, reportes y ajustes, con sus ventanas de hermano y certificado), el cálculo de abonos (`calculo.ts`), las imágenes (`imagenes.ts`) y los datos en Firebase (`datos.ts`). |
+| `src/peticiones/` | Pestaña **Peticiones**: saludos, peticiones y anuncios del culto compartidos en vivo con el código del grupo, listos para WhatsApp (texto e imagen). El contenido es privado y pasa por `api/peticiones.js`. |
 | `src/secciones/` | Pestañas **Checklist**, **Problemas** y **Evaluación** hechas con Vue. |
 | `src/configurar/` | Ventana **Configurar** hecha con Vue: `Configurar.vue` (programación, equipo, problemas, eventos y código del inventario) `avisos.ts` (felicitación y aviso de eventos) y `guardar.ts` (guardado seguro en la nube). |
 | `src/programacion/` | Ventana de la **programación semanal** hecha con Vue (`Semana.vue`), su imagen para compartir (`imagen.ts`) y los cálculos: cumpleaños, eventos, días de servicio y asignación automática. |
@@ -24,7 +25,7 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 | `src/datos/` | Contenido editable: preguntas de la evaluación, puntos del checklist, problemas, datos iniciales y aportes iniciales. |
 | `src/styles/` | Estilos: Tailwind (se compila), letra Nunito, íconos Font Awesome y estilos propios. |
 | `public/` | Archivos que se publican tal cual: service worker (`sw.js`), `manifest.webmanifest` e íconos. |
-| `api/` | Funciones del servidor en Vercel (notificaciones, recordatorios, inventario, versión). |
+| `api/` | Funciones del servidor en Vercel (notificaciones, recordatorios, inventario, peticiones, versión). |
 | `tests/` | Pruebas automáticas (no se publican). Ver `tests/README.md`. |
 | `vercel.json` | Cómo compila y publica Vercel, cabeceras de seguridad y la tarea diaria de cumpleaños. |
 | `firestore.rules` | Plantilla de las reglas de seguridad de Firestore (se aplican desde la consola de Firebase). |

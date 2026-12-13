@@ -78,6 +78,9 @@
             <button data-accion="openTab" data-arg="problemas" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="problemas">
                 <i class="fa-solid fa-screwdriver-wrench mr-1"></i> Problemas
             </button>
+            <button data-accion="openTab" data-arg="peticiones" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="peticiones">
+                <i class="fa-solid fa-hands-praying mr-1"></i> Peticiones
+            </button>
             <button data-accion="openTab" data-arg="inventario" class="tab-btn px-4 py-3 text-sm sm:text-base font-bold text-slate-500 border-b-4 border-transparent hover:text-orange-600 hover:bg-orange-50 transition-colors whitespace-nowrap" data-target="inventario">
                 <i class="fa-solid fa-boxes-stacked mr-1"></i> Inventario
             </button>
@@ -127,6 +130,10 @@
         <!-- ===================== Tab: Problemas ===================== -->
         <!-- La sección la dibuja el componente de Vue src/secciones/Problemas.vue -->
         <div id="problemas" class="tab-content"></div>
+
+        <!-- ===================== Tab: Peticiones ===================== -->
+        <!-- La sección la dibuja el componente de Vue src/peticiones/Peticiones.vue -->
+        <div id="peticiones" class="tab-content"></div>
 
         <!-- ===================== Tab: Inventario ===================== -->
         <!-- La sección la dibuja el componente de Vue src/inventario/Inventario.vue -->
@@ -194,6 +201,7 @@
             <div class="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3"></div>
             <h3 class="font-extrabold text-slate-800 text-lg mb-3 px-1">Más secciones</h3>
             <div class="grid grid-cols-3 gap-3">
+                <button class="more-tile" data-target="peticiones" data-accion="openTab" data-arg="peticiones" data-cerrar-mas><i class="fa-solid fa-hands-praying"></i>Peticiones</button>
                 <button class="more-tile" data-target="textos" data-accion="openTab" data-arg="textos" data-cerrar-mas><i class="fa-solid fa-project-diagram"></i>Textos</button>
                 <button class="more-tile" data-target="transmision" data-accion="openTab" data-arg="transmision" data-cerrar-mas><i class="fa-solid fa-satellite-dish"></i>Transmisión</button>
                 <button class="more-tile" data-target="sonido" data-accion="openTab" data-arg="sonido" data-cerrar-mas><i class="fa-solid fa-sliders"></i>Sonido</button>

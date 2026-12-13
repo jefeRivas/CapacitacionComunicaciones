@@ -9,6 +9,7 @@ import { montarConfigurar } from './configurar/index.ts';
 import { guardarConfig } from './configurar/guardar.ts';
 import { montarSecciones } from './secciones/index.ts';
 import { montarAportes } from './aportes/index.ts';
+import { montarPeticiones } from './peticiones/index.ts';
 import { montarCampana } from './notificaciones/index.ts';
 import { pushActivo, pushIdGuardado, alternarNotificaciones, iniciarNotificaciones } from './notificaciones/push.ts';
 import { vigilarVersion } from './util/version.ts';
@@ -54,6 +55,7 @@ montarConfigurar();
 montarSemana();
 montarSecciones();
 montarAportes();
+montarPeticiones();
 montarCampana();
 
 // Arranque (después de montar las secciones, porque la app puede abrir la programación de inmediato)

@@ -114,3 +114,8 @@ export interface CfgAportes { tarifa: number; receptores: string[]; consecutivo:
 // ---------- Otros ----------
 export interface CumpleDelDia { id: string; nombre: string; fecha: string }   // fecha 'YYYY-MM-DD'
 export interface EventoVisible extends Evento { t: number }                    // con su inicio en milisegundos
+
+// ---------- Peticiones del culto (compartidas en vivo; contenido privado vía /api/peticiones) ----------
+export type SeccionPeticion = 'saludos' | 'peticiones' | 'anuncios';
+export interface RenglonPeticion { id: string; texto: string }
+export interface Peticiones { version: number; actualizado: number; saludos: RenglonPeticion[]; peticiones: RenglonPeticion[]; anuncios: RenglonPeticion[] }
