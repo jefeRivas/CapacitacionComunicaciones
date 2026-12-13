@@ -18,17 +18,19 @@
 // artifacts/{appId}/privado/inventario, que la app no puede leer.
 const crypto = require('crypto');
 const g = require('./_lib/google');
-const { verificarCodigoGrupo, hashCodigo, RUTA_PRIV } = require('./_lib/codigo-grupo');
 
 const RUTA_INV = `artifacts/${g.APP_ID}/public/data/config/inventario`;
+const RUTA_PRIV = `artifacts/${g.APP_ID}/privado/inventario`;
 const RUTA_DISP = `artifacts/${g.APP_ID}/public/data/dispositivos`;
 
 const ESTADOS = ['bueno', 'novedad', 'malo'];
 const MAX_EQUIPOS = 500, MAX_ABIERTOS_POR_EQUIPO = 20, MAX_RESUELTOS = 300;
+const MAX_FALLOS = 5, BLOQUEO_MS = 15 * 60 * 1000;
 
 const error = (status, msg) => Object.assign(new Error(msg), { status });
 const texto = (s, max) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
 const nuevoId = (p) => p + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+const hashCodigo = (sal, codigo) => crypto.createHash('sha256').update(sal + ':' + String(codigo).trim().toLowerCase()).digest('hex');
 
 function limpiarEquipo(e) {
   const nombre = texto(e.nombre, 80);
@@ -70,6 +72,11 @@ async function correoAdmin(req) {
   return correo;
 }
 
+function ipDe(req) {
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xf || String(req.headers['x-real-ip'] || (req.socket && req.socket.remoteAddress) || 'desconocida');
+}
+
 // Avisa a los celulares del administrador que hay un reporte nuevo.
 async function avisarAdministrador(sa, at, aviso) {
   const priv = (await g.leerDocumento(sa.project_id, at, RUTA_PRIV)) || {};
@@ -93,8 +100,21 @@ async function reportar(sa, at, body, req) {
   if (detalle.length < 3) throw error(400, 'Describe la novedad (mínimo 3 caracteres).');
 
   // Código del grupo, con bloqueo temporal tras varios intentos fallidos desde la misma conexión.
-  await verificarCodigoGrupo(sa, at, codigo, req);
   const ahora = Date.now();
+  const priv = (await g.leerDocumento(sa.project_id, at, RUTA_PRIV)) || {};
+  if (!priv.codigoHash || !priv.codigoSal) throw error(409, 'El administrador aún no ha definido el código para reportar. Avísale al líder del equipo.');
+  const ipId = crypto.createHash('sha256').update(priv.codigoSal + ':' + ipDe(req)).digest('hex').slice(0, 16);
+  const f = (priv.fallos || {})[ipId];
+  if (f && f.n >= MAX_FALLOS && ahora - f.t < BLOQUEO_MS) throw error(429, 'Demasiados intentos con un código incorrecto. Espera 15 minutos e inténtalo de nuevo.');
+  if (hashCodigo(priv.codigoSal, codigo) !== priv.codigoHash) {
+    await g.modificarDocumento(sa.project_id, at, RUTA_PRIV, (p) => {
+      const fallos = Object.fromEntries(Object.entries((p && p.fallos) || {}).filter(([, v]) => ahora - v.t < BLOQUEO_MS));
+      const prev = fallos[ipId] && ahora - fallos[ipId].t < BLOQUEO_MS ? fallos[ipId].n : 0;
+      fallos[ipId] = { n: prev + 1, t: ahora };
+      return { ...(p || {}), fallos };
+    });
+    throw error(403, 'El código del grupo no es correcto.');
+  }
 
   let reporte, equipo;
   await g.modificarDocumento(sa.project_id, at, RUTA_INV, (d) => {

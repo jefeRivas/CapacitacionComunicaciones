@@ -6,8 +6,7 @@
 //   Por privacidad, el correo real NO se escribe aquí (el repositorio es público).
 //
 // Resumen de quién puede hacer qué:
-//   · config/*     (programación, equipo, eventos, inventario, versión de las peticiones): todos leen; solo el administrador escribe.
-//                   De las peticiones aquí solo hay un número de versión; su contenido está en privado/peticiones.
+//   · config/*     (programación, equipo, eventos, inventario): todos leen; solo el administrador escribe.
 //                   El inventario y los recordatorios los escribe el servidor (Vercel) con su cuenta de servicio,
 //                   que no está sujeta a estas reglas.
 //   · aportes/*    solo el administrador lee y escribe.

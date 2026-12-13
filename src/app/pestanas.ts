@@ -1,6 +1,6 @@
 // Pestañas (menú superior, menú inferior del celular y hoja "Más") y cambio de pestaña deslizando el dedo.
 import { porId } from '../ui/dom.ts';
-const tabsOrder = ['inicio', 'camaras', 'textos', 'transmision', 'sonido', 'esquema', 'checklist', 'problemas', 'peticiones', 'inventario', 'evaluacion'];
+const tabsOrder = ['inicio', 'camaras', 'textos', 'transmision', 'sonido', 'esquema', 'checklist', 'problemas', 'inventario', 'evaluacion'];
 export function handleOpenTab(tabId: string): void {
     if (document.body.classList.contains('en-aportes')) window.closeAportes();   // desde Aportes se vuelve a la app
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
