@@ -49,7 +49,7 @@ jobs:
           SIN_COMPILAR: '1'   # ya se compiló en el paso anterior
       - name: Guardar capturas si algo falla
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: capturas-de-pruebas
           path: tests/salida/
