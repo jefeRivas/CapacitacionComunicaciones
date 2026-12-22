@@ -22,7 +22,7 @@ App del equipo de Comunicaciones (PWA instalable). Se publica en **Vercel** y gu
 | `src/util/`, `src/ui/` | Utilidades compartidas (textos, fechas, comparación de datos, dibujo de imágenes, versión de la app, ventana de aviso). |
 | `src/config.ts` | Conexión con Firebase (datos públicos del proyecto). |
 | `src/datos/` | Contenido editable: preguntas de la evaluación, puntos del checklist, problemas, datos iniciales y aportes iniciales. |
-| `src/styles/` | Estilos: Tailwind (se compila), letra Nunito, íconos Font Awesome y estilos propios. |
+| `src/styles/` | Estilos: Tailwind (se compila), letras Outfit (general) y Unbounded (títulos), colores del manual 2027 (`marca-*`, `dorado`), íconos Font Awesome y estilos propios. |
 | `public/` | Archivos que se publican tal cual: service worker (`sw.js`), `manifest.webmanifest` e íconos. |
 | `api/` | Funciones del servidor en Vercel (notificaciones, recordatorios, inventario, versión). |
 | `tests/` | Pruebas automáticas (no se publican). Ver `tests/README.md`. |

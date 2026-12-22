@@ -39,7 +39,7 @@ function elegir(i: number) {
 }
 function claseOpcion(i: number) {
     const base = 'w-full text-left p-4 rounded-xl border-2 transition-all font-semibold text-slate-700 option-btn';
-    if (!respondida.value) return base + ' border-slate-200 hover:border-orange-400 hover:bg-orange-50';
+    if (!respondida.value) return base + ' border-slate-200 hover:border-marca-400 hover:bg-marca-50';
     const p = q.value;
     if (i === elegida.value) return base + (i === p.answer ? ' border-emerald-500 bg-emerald-50 text-emerald-800 opacity-100' : ' border-red-500 bg-red-50 text-red-800 opacity-100') + ' cursor-not-allowed';
     if (i === p.answer) return base + ' border-emerald-500 bg-emerald-50 opacity-100 cursor-not-allowed';
@@ -58,11 +58,11 @@ function terminar() {
 const resultado = computed(() => pct.value === 100
     ? { icono: 'bg-emerald-100 text-emerald-500', i: 'fa-trophy', titulo: '¡Excelente Trabajo!', color: 'text-emerald-600' }
     : pct.value >= 70
-        ? { icono: 'bg-orange-100 text-orange-500', i: 'fa-thumbs-up', titulo: '¡Muy Bien!', color: 'text-orange-600' }
+        ? { icono: 'bg-marca-100 text-marca-500', i: 'fa-thumbs-up', titulo: '¡Muy Bien!', color: 'text-marca-600' }
         : { icono: 'bg-red-100 text-red-500', i: 'fa-triangle-exclamation', titulo: 'Hay oportunidad de mejora', color: 'text-red-600' });
 const modulos = computed(() => Object.values(porModulo.value).map(s => {
     const p = Math.round(s.ok / s.total * 100);
-    return { ...s, p, color: p === 100 ? 'bg-emerald-500' : p >= 60 ? 'bg-orange-500' : 'bg-red-500' };
+    return { ...s, p, color: p === 100 ? 'bg-emerald-500' : p >= 60 ? 'bg-marca-500' : 'bg-red-500' };
 }));
 const repasar = (id: string) => window.openTab(id);
 function volver() { fase.value = 'intro'; mostrarUltimo(); }
@@ -70,25 +70,25 @@ function volver() { fase.value = 'intro'; mostrarUltimo(); }
 
 <template>
     <div class="max-w-3xl mx-auto">
-        <h2 class="text-3xl font-extrabold text-orange-800 mb-2 text-center">Evaluación de Conocimientos</h2>
+        <h2 class="titulo-banda"><i class="fa-solid fa-graduation-cap"></i> Evaluación de Conocimientos</h2>
         <p class="text-center text-slate-500 mb-8">Comprueba qué tanto has aprendido.</p>
 
-        <div id="quiz-container" class="bg-white rounded-2xl shadow-lg border border-orange-100 p-6 sm:p-10 relative overflow-hidden">
+        <div id="quiz-container" class="bg-white rounded-2xl shadow-lg border border-marca-100 p-6 sm:p-10 relative overflow-hidden">
             <div id="quiz-intro" :class="['text-center', { hidden: fase !== 'intro' }]">
-                <div class="w-24 h-24 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center text-4xl mx-auto mb-6"><i class="fa-solid fa-clipboard-question"></i></div>
+                <div class="w-24 h-24 bg-marca-100 text-marca-500 rounded-full flex items-center justify-center text-4xl mx-auto mb-6"><i class="fa-solid fa-clipboard-question"></i></div>
                 <h3 class="text-2xl font-bold text-slate-800 mb-4">¿Listo para comenzar?</h3>
                 <p class="text-slate-600 mb-2">El cuestionario consta de <strong id="quiz-count">{{ quizData.length }}</strong> preguntas de todos los módulos. Después de cada respuesta verás una breve explicación y al final te daremos recomendaciones personalizadas.</p>
                 <p id="quiz-last" class="text-sm text-slate-400 mb-6">{{ ultimo }}</p>
-                <button class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform transform hover:-translate-y-1" @click="iniciar">Iniciar Evaluación</button>
+                <button class="bg-marca-500 hover:bg-marca-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform transform hover:-translate-y-1" @click="iniciar">Iniciar Evaluación</button>
             </div>
 
             <div id="quiz-question-area" :class="{ hidden: fase !== 'pregunta' }">
                 <template v-if="q">
                     <div class="flex justify-between items-center mb-3 text-sm font-bold text-slate-400">
                         <span id="quiz-progress">Pregunta {{ actual + 1 }} de {{ quizData.length }}</span>
-                        <span id="quiz-topic-badge" class="bg-orange-100 text-orange-700 px-3 py-1 rounded-full uppercase text-xs">{{ q.moduleName }}</span>
+                        <span id="quiz-topic-badge" class="bg-marca-100 text-marca-700 px-3 py-1 rounded-full uppercase text-xs">{{ q.moduleName }}</span>
                     </div>
-                    <div class="w-full bg-orange-100 rounded-full h-2 mb-6 overflow-hidden"><div id="quiz-bar" class="bg-orange-500 h-2 rounded-full transition-all" :style="{ width: (actual / quizData.length * 100) + '%' }"></div></div>
+                    <div class="w-full bg-marca-100 rounded-full h-2 mb-6 overflow-hidden"><div id="quiz-bar" class="bg-marca-500 h-2 rounded-full transition-all" :style="{ width: (actual / quizData.length * 100) + '%' }"></div></div>
                     <h3 id="question-text" class="text-xl sm:text-2xl font-bold text-slate-800 mb-6 leading-tight">{{ q.question }}</h3>
                     <div id="options-container" class="space-y-3">
                         <button v-for="(opt, i) in q.options" :key="actual + ':' + i" :class="claseOpcion(i)" @click="elegir(i)">{{ opt }}<template v-if="respondida && i === elegida">{{ ' ' }}<i :class="acerto ? 'fa-solid fa-circle-check float-right text-xl text-emerald-500' : 'fa-solid fa-circle-xmark float-right text-xl text-red-500'"></i></template></button>
@@ -112,11 +112,11 @@ function volver() { fase.value = 'intro'; mostrarUltimo(); }
                     <div v-for="s in modulos" :key="s.name" class="bg-slate-50 border border-slate-200 rounded-lg p-3"><div class="flex justify-between text-sm font-bold text-slate-700 mb-1"><span>{{ s.name }}</span><span>{{ s.ok }}/{{ s.total }}</span></div><div class="w-full bg-slate-200 rounded-full h-2"><div :class="`${s.color} h-2 rounded-full`" :style="{ width: s.p + '%' }"></div></div></div>
                 </div>
 
-                <div id="recommendations-box" :class="['bg-orange-50 rounded-xl p-6 text-left border border-orange-200', { hidden: !temasFallados.length }]">
-                    <h4 class="font-bold text-orange-800 mb-3 flex items-center"><i class="fa-solid fa-book-open mr-2"></i> Recomendaciones de Estudio:</h4>
+                <div id="recommendations-box" :class="['bg-marca-50 rounded-xl p-6 text-left border border-marca-200', { hidden: !temasFallados.length }]">
+                    <h4 class="font-bold text-marca-800 mb-3 flex items-center"><i class="fa-solid fa-book-open mr-2"></i> Recomendaciones de Estudio:</h4>
                     <p class="text-sm text-slate-600 mb-3">Sugerimos repasar estos módulos:</p>
-                    <ul id="recommendations-list" class="list-disc pl-5 space-y-2 text-orange-700 font-semibold">
-                        <li v-for="t in temasFallados" :key="t.id + t.name"><button class="underline hover:text-orange-900 transition-colors" @click="repasar(t.id)">Repasar módulo de {{ t.name }}</button></li>
+                    <ul id="recommendations-list" class="list-disc pl-5 space-y-2 text-marca-700 font-semibold">
+                        <li v-for="t in temasFallados" :key="t.id + t.name"><button class="underline hover:text-marca-900 transition-colors" @click="repasar(t.id)">Repasar módulo de {{ t.name }}</button></li>
                     </ul>
                 </div>
 

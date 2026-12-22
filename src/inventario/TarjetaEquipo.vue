@@ -29,7 +29,7 @@ const enCurso = (acc: string, id: string) => !!props.ocupado[acc + ':' + id];
 <template>
     <article :class="`bg-white border ${est.borde} rounded-2xl p-4 shadow-sm flex flex-col gap-3`">
         <div class="flex items-start gap-3">
-            <div class="w-11 h-11 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center text-lg shrink-0"><i :class="`fa-solid ${cat.i}`"></i></div>
+            <div class="w-11 h-11 rounded-xl bg-marca-100 text-marca-600 flex items-center justify-center text-lg shrink-0"><i :class="`fa-solid ${cat.i}`"></i></div>
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-x-2 text-xs font-bold text-slate-500"><span v-if="e.codigo" class="bg-slate-800 text-white rounded px-1.5 py-0.5">{{ e.codigo }}</span><span>{{ e.categoria || 'Otros' }}</span></div>
                 <h3 class="font-extrabold text-slate-800 text-lg leading-tight mt-0.5">{{ e.nombre }}<template v-if="(e.cantidad || 1) > 1">{{ ' ' }}<span class="text-sm font-bold text-slate-500">× {{ e.cantidad }}</span></template></h3>

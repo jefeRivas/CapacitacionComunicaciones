@@ -25,9 +25,9 @@ const tab = ref('prog');
 type Tab = { n: string; i: string; t: string; base: string };
 const TABS: Tab[] = [
     { n: 'prog', i: 'fa-regular fa-calendar-days', t: 'Programación', base: '' },
-    { n: 'equipo', i: 'fa-solid fa-users', t: 'Equipo', base: ' hover:text-orange-600' },
-    { n: 'problemas', i: 'fa-solid fa-screwdriver-wrench', t: 'Problemas', base: ' hover:text-orange-600' },
-    { n: 'eventos', i: 'fa-solid fa-calendar-check', t: 'Eventos', base: ' hover:text-orange-600' }
+    { n: 'equipo', i: 'fa-solid fa-users', t: 'Equipo', base: ' hover:text-marca-600' },
+    { n: 'problemas', i: 'fa-solid fa-screwdriver-wrench', t: 'Problemas', base: ' hover:text-marca-600' },
+    { n: 'eventos', i: 'fa-solid fa-calendar-check', t: 'Eventos', base: ' hover:text-marca-600' }
 ];
 
 // ---- Borrador (se llena al abrir) ----
@@ -81,7 +81,7 @@ function abrir() {
 }
 function cerrar() { modal.value!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); }
 Object.assign(panelConfig, { abrir, cerrar, pestana: (t: string) => { tab.value = t; } });
-const claseTab = (t: Tab) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-orange-500 text-orange-600' : 'border-transparent text-slate-500'}`;
+const claseTab = (t: Tab) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-marca-500 text-marca-600' : 'border-transparent text-slate-500'}`;
 
 // ---- Días de servicio ----
 const diaCol = (d: number) => diaDeColumna(diasAplicados[d], d);
@@ -187,7 +187,7 @@ function quitarMiembro(idx: number) {
 }
 
 // ---- Problemas ----
-const TA = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none';
+const TA = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-marca-500 outline-none';
 function addProblema() {
     problemas.value.push({ id: nuevoId('p'), problema: '', causas: '', revisar: '' });
     enfocarUltimo('#cfg-problemas-container .p-titulo');
@@ -198,7 +198,7 @@ function quitarProblema(idx: number) {
 }
 
 // ---- Eventos ----
-const INP = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none bg-white';
+const INP = 'w-full border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-marca-500 outline-none bg-white';
 const pasado = (e: Evento) => { const t = inicioEvento(e); return Number.isFinite(t) && t < Date.now(); };
 function addEvento() {
     eventos.value.push({ id: nuevoId('e'), titulo: '', fecha: '', hora: '', descripcion: '' });
@@ -288,9 +288,9 @@ async function guardar() {
 
 <template>
     <div id="admin-modal" ref="modal" class="modal-overlay fixed inset-0 z-[110] items-center justify-center p-3 sm:p-6 bg-slate-900/80" role="dialog" @click.self="cerrar">
-        <div class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95vh] flex flex-col border border-orange-200">
+        <div class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95vh] flex flex-col border border-marca-200">
             <div class="bg-slate-800 text-white px-6 py-4 rounded-t-2xl flex justify-between items-center">
-                <h2 class="text-xl font-bold"><i class="fa-solid fa-gear text-orange-400 mr-2"></i> Configuración</h2>
+                <h2 class="text-xl font-bold"><i class="fa-solid fa-gear text-marca-400 mr-2"></i> Configuración</h2>
                 <div class="flex items-center gap-4">
                     <button id="admin-logout-btn" :class="['text-xs sm:text-sm font-bold text-slate-300 hover:text-white underline', { hidden: !estado.usuario }]" @click="puente.cerrarSesion()"><i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar sesión</button>
                     <button class="text-slate-300 hover:text-white transition-colors text-xl" @click="cerrar"><i class="fa-solid fa-xmark"></i></button>
@@ -307,13 +307,13 @@ async function guardar() {
                 <!-- Título -->
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                     <label class="block font-bold text-slate-700 mb-1">Título / Rango de Fechas</label>
-                    <input id="cfg-titulo" v-model="titulo" type="text" class="w-full border border-slate-300 p-2 rounded focus:ring-2 focus:ring-orange-500 outline-none">
+                    <input id="cfg-titulo" v-model="titulo" type="text" class="w-full border border-slate-300 p-2 rounded focus:ring-2 focus:ring-marca-500 outline-none">
                 </div>
 
                 <!-- Cumpleaños de la semana -->
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-pink-200">
                     <div id="cfg-cumple-hoy">
-                        <div v-if="cumpleHoy.length" class="mb-4 rounded-xl bg-gradient-to-r from-pink-600 to-orange-500 text-white p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div v-if="cumpleHoy.length" class="mb-4 rounded-xl bg-gradient-to-r from-pink-600 to-marca-500 text-white p-3 flex flex-col sm:flex-row sm:items-center gap-2">
                             <p class="flex-1 font-bold"><span class="text-xl mr-1">🎉</span>Hoy {{ cumpleHoy.length > 1 ? 'cumplen' : 'cumple' }} años: <span class="font-extrabold">{{ joinEs(cumpleHoy.map(c => c.nombre)) }}</span>
                                 <span class="block text-xs font-semibold text-pink-100">La felicitación se envía sola a todo el equipo a las 11:00 a. m.{{ estado.pushVapid ? ' Si quieres, envíala ahora.' : '' }}</span></p>
                             <button v-if="estado.pushVapid" id="cfg-cumple-felicitar" type="button" :disabled="enCurso('cumpleHoy')" class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white text-pink-700 hover:bg-pink-50 font-extrabold text-sm" @click="felicitarHoy">
@@ -342,7 +342,7 @@ async function guardar() {
                     <h3 class="font-bold text-slate-700 mb-1">Participantes por Día y Rol</h3>
                     <p class="text-xs text-slate-500 mb-3">Cada lista muestra solo a los miembros <strong>activos</strong> que tengan esa habilidad, que <strong>puedan servir ese día</strong> (se marca en Equipo) y que no estén asignados en otro rol el mismo día. Si no hay nadie, deja la opción vacía.</p>
                     <div class="flex flex-wrap items-center gap-2 mb-4">
-                        <button type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-sm transition-colors" @click="asignarAutomaticamente"><i class="fa-solid fa-wand-magic-sparkles"></i> Asignar automáticamente</button>
+                        <button type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-marca-600 hover:bg-marca-700 text-white font-bold text-sm shadow-sm transition-colors" @click="asignarAutomaticamente"><i class="fa-solid fa-wand-magic-sparkles"></i> Asignar automáticamente</button>
                         <span class="text-xs text-slate-500">Llena la semana según disponibilidad. Después puedes ajustar lo que quieras antes de guardar.</span>
                     </div>
                     <div class="hidden sm:block">
@@ -356,7 +356,7 @@ async function guardar() {
                         <tbody id="cfg-roles-body">
                             <tr v-for="(r, rIdx) in roles" :key="rIdx">
                                 <td class="py-2 font-semibold text-slate-700 whitespace-nowrap"><i :class="`fa-solid ${r.icono} text-slate-400 mr-2 w-4`"></i> {{ r.rol }}</td>
-                                <td v-for="i in [0, 1, 2]" :key="i" class="py-2 px-1"><select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-1.5 rounded text-sm focus:ring-1 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select></td>
+                                <td v-for="i in [0, 1, 2]" :key="i" class="py-2 px-1"><select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-1.5 rounded text-sm focus:ring-1 focus:ring-marca-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select></td>
                             </tr>
                         </tbody>
                     </table>
@@ -364,14 +364,14 @@ async function guardar() {
                     <!-- Vista móvil: una tarjeta por día, con los roles apilados en vertical -->
                     <div id="cfg-roles-cards" class="sm:hidden space-y-4">
                         <div v-for="i in [0, 1, 2]" :key="i" class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
-                            <div class="bg-orange-100 px-3 py-2 flex items-center gap-2">
-                                <i class="fa-regular fa-calendar text-orange-600"></i>
-                                <input type="text" :data-d="i" :value="dias[i]" :placeholder="'Día ' + (i + 1)" class="cfg-dia-m flex-1 min-w-0 border border-orange-200 bg-white p-2 rounded text-base font-bold text-orange-800 outline-none focus:ring-2 focus:ring-orange-500" @input="escribirDia(i, ($event.target as HTMLInputElement).value)" @change="aplicarDias">
+                            <div class="bg-marca-100 px-3 py-2 flex items-center gap-2">
+                                <i class="fa-regular fa-calendar text-marca-600"></i>
+                                <input type="text" :data-d="i" :value="dias[i]" :placeholder="'Día ' + (i + 1)" class="cfg-dia-m flex-1 min-w-0 border border-marca-200 bg-white p-2 rounded text-base font-bold text-marca-800 outline-none focus:ring-2 focus:ring-marca-500" @input="escribirDia(i, ($event.target as HTMLInputElement).value)" @change="aplicarDias">
                             </div>
                             <div class="p-3 space-y-3">
                                 <div v-for="(r, rIdx) in roles" :key="rIdx">
                                     <label class="block text-xs font-bold text-slate-500 uppercase mb-1"><i :class="`fa-solid ${r.icono} text-slate-400 mr-1`"></i> {{ r.rol }}</label>
-                                    <select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-orange-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select>
+                                    <select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-marca-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select>
                                 </div>
                             </div>
                         </div>
@@ -382,10 +382,10 @@ async function guardar() {
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                     <div class="flex justify-between items-center mb-3">
                         <h3 class="font-bold text-slate-700">Tener en cuenta (Notas)</h3>
-                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addCfgNote"><i class="fa-solid fa-plus mr-1"></i> Agregar Nota</button>
+                        <button class="text-xs bg-marca-100 text-marca-700 px-3 py-1.5 rounded hover:bg-marca-200 font-bold" @click="addCfgNote"><i class="fa-solid fa-plus mr-1"></i> Agregar Nota</button>
                     </div>
                     <div id="cfg-notas-container" class="space-y-3">
-                        <div v-for="n in notas" :key="n.k" class="flex items-start gap-3 bg-slate-100 p-3 rounded border border-slate-200 cfg-note-row"><div class="flex flex-col gap-1 items-center justify-center mt-1"><label class="text-[10px] font-bold text-slate-500 uppercase">Ícono</label><input v-model="n.conIcono" type="checkbox" class="cfg-note-icon w-4 h-4 accent-orange-500"></div><textarea v-model="n.texto" class="cfg-note-text w-full flex-grow border border-slate-300 p-2 rounded text-sm min-h-[60px] outline-none focus:ring-1 focus:ring-orange-500"></textarea><button class="text-red-400 hover:text-red-600 p-2" @click="quitarNota(n)"><i class="fa-solid fa-trash"></i></button></div>
+                        <div v-for="n in notas" :key="n.k" class="flex items-start gap-3 bg-slate-100 p-3 rounded border border-slate-200 cfg-note-row"><div class="flex flex-col gap-1 items-center justify-center mt-1"><label class="text-[10px] font-bold text-slate-500 uppercase">Ícono</label><input v-model="n.conIcono" type="checkbox" class="cfg-note-icon w-4 h-4 accent-marca-500"></div><textarea v-model="n.texto" class="cfg-note-text w-full flex-grow border border-slate-300 p-2 rounded text-sm min-h-[60px] outline-none focus:ring-1 focus:ring-marca-500"></textarea><button class="text-red-400 hover:text-red-600 p-2" @click="quitarNota(n)"><i class="fa-solid fa-trash"></i></button></div>
                     </div>
                 </div>
               </div>
@@ -395,13 +395,13 @@ async function guardar() {
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                     <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
                         <h3 class="font-bold text-slate-700">Miembros del equipo</h3>
-                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addMember"><i class="fa-solid fa-user-plus mr-1"></i> Agregar miembro</button>
+                        <button class="text-xs bg-marca-100 text-marca-700 px-3 py-1.5 rounded hover:bg-marca-200 font-bold" @click="addMember"><i class="fa-solid fa-user-plus mr-1"></i> Agregar miembro</button>
                     </div>
                     <p class="text-xs text-slate-500 mb-3">Marca las habilidades de cada persona, los días que puede servir (martes, jueves, domingo) y si está activa. Los miembros inactivos no aparecen en las listas de la programación.</p>
                     <div id="cfg-equipo-container" class="space-y-3">
                         <div v-for="(m, idx) in equipo" :key="m.id" :class="`rounded-xl border ${m.activo ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-100 opacity-75'} p-3`" :data-m="idx">
                             <div class="flex flex-wrap items-center gap-3">
-                                <input v-model="m.nombre" type="text" placeholder="Nombre del miembro" class="m-name flex-1 min-w-[180px] border border-slate-300 p-2 rounded text-sm font-semibold focus:ring-1 focus:ring-orange-500 outline-none">
+                                <input v-model="m.nombre" type="text" placeholder="Nombre del miembro" class="m-name flex-1 min-w-[180px] border border-slate-300 p-2 rounded text-sm font-semibold focus:ring-1 focus:ring-marca-500 outline-none">
                                 <label :class="`flex items-center gap-2 text-sm font-bold ${m.activo ? 'text-emerald-700' : 'text-slate-500'} cursor-pointer`">
                                     <input v-model="m.activo" type="checkbox" class="m-active w-4 h-4 accent-emerald-600"> {{ m.activo ? 'Activo' : 'Inactivo' }}
                                 </label>
@@ -409,7 +409,7 @@ async function guardar() {
                             </div>
                             <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3">
                                 <span class="text-xs font-bold text-slate-500 uppercase self-center">Habilidades:</span>
-                                <label v-for="rn in roleNames()" :key="rn" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-skill w-4 h-4 accent-orange-500" :value="rn" :checked="m.skills.includes(rn)" @change="cambiarSkill(m, rn, ($event.target as HTMLInputElement).checked)"> {{ rn }}</label>
+                                <label v-for="rn in roleNames()" :key="rn" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-skill w-4 h-4 accent-marca-500" :value="rn" :checked="m.skills.includes(rn)" @change="cambiarSkill(m, rn, ($event.target as HTMLInputElement).checked)"> {{ rn }}</label>
                             </div>
                             <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2">
                                 <span class="text-xs font-bold text-slate-500 uppercase self-center">Puede servir:</span>
@@ -433,14 +433,14 @@ async function guardar() {
                     </div>
                     <p id="cfg-equipo-empty" :class="['text-sm text-slate-500 text-center py-4', { hidden: equipo.length > 0 }]">Aún no hay miembros. Agrega el primero.</p>
                     <!-- Solo móvil: botón al final de la lista para no tener que subir -->
-                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="addMember"><i class="fa-solid fa-user-plus mr-2"></i> Agregar miembro</button>
+                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-marca-300 bg-marca-50 text-marca-700 hover:bg-marca-100 font-bold rounded-xl transition-colors" @click="addMember"><i class="fa-solid fa-user-plus mr-2"></i> Agregar miembro</button>
                 </div>
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                    <h3 class="font-bold text-slate-700 mb-1"><i class="fa-solid fa-key text-orange-500 mr-1"></i> Código para reportar novedades del inventario</h3>
+                    <h3 class="font-bold text-slate-700 mb-1"><i class="fa-solid fa-key text-marca-500 mr-1"></i> Código para reportar novedades del inventario</h3>
                     <p class="text-xs text-slate-500 mb-2">Los miembros lo escriben al reportar una novedad de un equipo. Compártelo con el grupo (por ejemplo, por WhatsApp). Por seguridad no se muestra el código actual: escribe uno nuevo para cambiarlo. Se guarda al instante, sin necesidad de «Guardar Cambios».</p>
                     <p id="cfg-inv-codigo-estado" :class="`text-xs font-bold ${codigoEstado ? codigoEstado.cls : 'text-slate-500'} mb-2`"><template v-if="codigoEstado"><i v-if="codigoEstado.i" :class="`fa-solid ${codigoEstado.i} mr-1`"></i>{{ codigoEstado.texto }}</template></p>
                     <div class="flex flex-col sm:flex-row gap-2">
-                        <input id="cfg-inv-codigo" v-model="codigo" maxlength="12" autocomplete="off" placeholder="Nuevo código (4 a 12 letras o números)" class="flex-1 border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-orange-500 outline-none">
+                        <input id="cfg-inv-codigo" v-model="codigo" maxlength="12" autocomplete="off" placeholder="Nuevo código (4 a 12 letras o números)" class="flex-1 border border-slate-300 p-2 rounded text-base sm:text-sm focus:ring-1 focus:ring-marca-500 outline-none">
                         <button id="cfg-inv-codigo-btn" type="button" :disabled="enCurso('codigo')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm" @click="guardarCodigo">
                             <template v-if="enCurso('codigo')"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Un momento…</template>
                             <template v-else><i class="fa-solid fa-floppy-disk mr-1"></i> Guardar código</template>
@@ -454,11 +454,11 @@ async function guardar() {
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                     <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
                         <h3 class="font-bold text-slate-700">Eventos</h3>
-                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addEvento"><i class="fa-solid fa-plus mr-1"></i> Agregar evento</button>
+                        <button class="text-xs bg-marca-100 text-marca-700 px-3 py-1.5 rounded hover:bg-marca-200 font-bold" @click="addEvento"><i class="fa-solid fa-plus mr-1"></i> Agregar evento</button>
                     </div>
                     <p class="text-xs text-slate-500 mb-3">Reuniones, tiempos de oración u otras actividades con fecha y hora (hora de Colombia). Se muestran al equipo después de la programación y quienes tengan los avisos activados reciben una notificación <strong>24 horas antes</strong> y otra <strong>1 hora antes</strong>. Los eventos pasados se ocultan solos.</p>
                     <div id="cfg-eventos-container" class="space-y-3">
-                        <div v-for="(e, idx) in eventos" :key="e.id" :class="`rounded-xl border ${pasado(e) ? 'border-slate-200 bg-slate-100 opacity-70' : 'border-orange-200 bg-orange-50/50'} p-3 space-y-2`" :data-ev="idx">
+                        <div v-for="(e, idx) in eventos" :key="e.id" :class="`rounded-xl border ${pasado(e) ? 'border-slate-200 bg-slate-100 opacity-70' : 'border-marca-200 bg-marca-50/50'} p-3 space-y-2`" :data-ev="idx">
                             <div class="flex items-start gap-2">
                                 <div class="flex-1 min-w-0">
                                     <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Evento <span v-if="pasado(e)" class="ml-1 normal-case text-slate-400">(ya pasó)</span></label>
@@ -474,14 +474,14 @@ async function guardar() {
                                 <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Detalles (opcional)</label>
                                 <textarea v-model="e.descripcion" rows="2" maxlength="300" placeholder="Lugar, qué llevar, etc." :class="`ev-desc ${INP}`"></textarea>
                             </div>
-                            <button v-if="estado.pushVapid && !pasado(e)" type="button" :disabled="enCurso('ev:' + e.id)" class="ev-enviar w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border-2 border-orange-300 bg-white text-orange-700 hover:bg-orange-50 font-bold text-sm transition-colors" @click="avisarEvento(e)">
+                            <button v-if="estado.pushVapid && !pasado(e)" type="button" :disabled="enCurso('ev:' + e.id)" class="ev-enviar w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border-2 border-marca-300 bg-white text-marca-700 hover:bg-marca-50 font-bold text-sm transition-colors" @click="avisarEvento(e)">
                                 <template v-if="enCurso('ev:' + e.id)"><i class="fa-solid fa-spinner fa-spin"></i> Enviando…</template>
                                 <template v-else><i class="fa-solid fa-paper-plane"></i> Enviar notificación ahora</template>
                             </button>
                         </div>
                     </div>
                     <p id="cfg-eventos-empty" :class="['text-sm text-slate-500 text-center py-4', { hidden: eventos.length > 0 }]">No hay eventos. Agrega el primero.</p>
-                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="addEvento"><i class="fa-solid fa-plus mr-2"></i> Agregar evento</button>
+                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-marca-300 bg-marca-50 text-marca-700 hover:bg-marca-100 font-bold rounded-xl transition-colors" @click="addEvento"><i class="fa-solid fa-plus mr-2"></i> Agregar evento</button>
                 </div>
               </div>
 
@@ -490,7 +490,7 @@ async function guardar() {
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                     <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
                         <h3 class="font-bold text-slate-700">Solución de problemas</h3>
-                        <button class="text-xs bg-orange-100 text-orange-700 px-3 py-1.5 rounded hover:bg-orange-200 font-bold" @click="addProblema"><i class="fa-solid fa-plus mr-1"></i> Agregar problema</button>
+                        <button class="text-xs bg-marca-100 text-marca-700 px-3 py-1.5 rounded hover:bg-marca-200 font-bold" @click="addProblema"><i class="fa-solid fa-plus mr-1"></i> Agregar problema</button>
                     </div>
                     <p class="text-xs text-slate-500 mb-3">Edita el texto de cada problema, agrega nuevos o elimina los que ya no apliquen. Los cambios se ven en la pestaña «Problemas» después de guardar.</p>
                     <div id="cfg-problemas-container" class="space-y-3">
@@ -513,17 +513,17 @@ async function guardar() {
                         </div>
                     </div>
                     <p id="cfg-problemas-empty" :class="['text-sm text-slate-500 text-center py-4', { hidden: problemas.length > 0 }]">Aún no hay problemas. Agrega el primero.</p>
-                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-700 hover:bg-orange-100 font-bold rounded-xl transition-colors" @click="addProblema"><i class="fa-solid fa-plus mr-2"></i> Agregar problema</button>
+                    <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-marca-300 bg-marca-50 text-marca-700 hover:bg-marca-100 font-bold rounded-xl transition-colors" @click="addProblema"><i class="fa-solid fa-plus mr-2"></i> Agregar problema</button>
                 </div>
               </div>
             </div>
 
             <div class="bg-white border-t border-slate-200 px-6 py-4 rounded-b-2xl flex flex-wrap items-center justify-end gap-3">
                 <label id="cfg-notificar-wrap" class="mr-auto items-center gap-2 text-sm font-bold text-slate-600 cursor-pointer" :style="{ display: estado.pushVapid ? 'flex' : 'none' }">
-                    <input id="cfg-notificar" v-model="notificar" type="checkbox" class="w-4 h-4 accent-orange-600"> <i class="fa-regular fa-bell text-orange-500"></i> Avisar al equipo si cambia la programación
+                    <input id="cfg-notificar" v-model="notificar" type="checkbox" class="w-4 h-4 accent-marca-600"> <i class="fa-regular fa-bell text-marca-500"></i> Avisar al equipo si cambia la programación
                 </label>
                 <button class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors" @click="cerrar">Cancelar</button>
-                <button class="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl transition-colors" @click="guardar"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar Cambios</button>
+                <button class="px-5 py-2.5 bg-marca-600 hover:bg-marca-700 text-white font-bold rounded-xl transition-colors" @click="guardar"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar Cambios</button>
             </div>
         </div>
     </div>

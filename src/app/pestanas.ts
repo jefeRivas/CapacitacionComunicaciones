@@ -5,7 +5,7 @@ export function handleOpenTab(tabId: string): void {
     if (document.body.classList.contains('en-aportes')) window.closeAportes();   // desde Aportes se vuelve a la app
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
     document.querySelectorAll<HTMLElement>('.tab-btn').forEach(btn => {
-        btn.classList.remove('active', 'text-orange-600', 'border-orange-500', 'text-emerald-700', 'border-emerald-500');
+        btn.classList.remove('active', 'text-marca-600', 'border-marca-500', 'text-emerald-700', 'border-emerald-500');
         btn.dataset.target === 'evaluacion' ? btn.classList.add('text-emerald-600', 'border-transparent') : btn.classList.add('text-slate-500', 'border-transparent');
     });
 
@@ -13,7 +13,7 @@ export function handleOpenTab(tabId: string): void {
     const activeBtn = document.querySelector<HTMLElement>(`.tab-btn[data-target="${tabId}"]`);
     if(activeBtn) {
         if(tabId === 'evaluacion') { activeBtn.classList.remove('text-emerald-600', 'border-transparent'); activeBtn.classList.add('active', 'text-emerald-700', 'border-emerald-500'); }
-        else { activeBtn.classList.remove('text-slate-500', 'border-transparent'); activeBtn.classList.add('active', 'text-orange-600', 'border-orange-500'); }
+        else { activeBtn.classList.remove('text-slate-500', 'border-transparent'); activeBtn.classList.add('active', 'text-marca-600', 'border-marca-500'); }
         activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });

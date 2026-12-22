@@ -13,12 +13,12 @@ const visibles = computed(() => estado.problemas.filter(visible).length);
 </script>
 
 <template>
-    <h2 class="text-3xl font-extrabold text-orange-800 mb-2 flex items-center gap-3"><i class="fa-solid fa-screwdriver-wrench text-orange-500"></i> Solución de Problemas</h2>
+    <h2 class="titulo-banda"><i class="fa-solid fa-screwdriver-wrench"></i> Solución de Problemas</h2>
     <p class="text-slate-600 mb-4">Regla general: avisa por radio, revisa lo más simple primero (cables, encendido, mute) y cambia <strong>una cosa a la vez</strong>.</p>
 
     <div class="relative mb-4 max-w-md">
         <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-        <input id="problem-search" v-model="buscar" type="search" placeholder="Buscar problema (ej. audio, textos, cámara)..." class="w-full border border-orange-200 bg-white rounded-full pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400">
+        <input id="problem-search" v-model="buscar" type="search" placeholder="Buscar problema (ej. audio, textos, cámara)..." class="w-full border border-marca-200 bg-white rounded-full pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-marca-400">
     </div>
 
     <div class="table-wrapper bg-white mb-4">

@@ -1,10 +1,18 @@
-/* Hoja de estilos principal: Tailwind compilado + letra Nunito + íconos Font Awesome + estilos propios.
+/* Hoja de estilos principal: Tailwind compilado + letras Outfit y Unbounded + íconos Font Awesome + estilos propios.
    Todo queda dentro del proyecto (ya no se descarga de otros sitios cada vez que se abre la app). */
 @import "tailwindcss" source(none);
 @source "../../index.html";
 @source "../**/*.ts";
 @source "../**/*.vue";
 
+/* Letra general y letra de los títulos (parecidas a las del manual del lema 2027) */
+@import "@fontsource/outfit/latin-400.css";
+@import "@fontsource/outfit/latin-500.css";
+@import "@fontsource/outfit/latin-600.css";
+@import "@fontsource/outfit/latin-700.css";
+@import "@fontsource/outfit/latin-800.css";
+@import "@fontsource/unbounded/latin-700.css";
+/* Nunito: solo la usan las imágenes que se descargan (programación y Aportes) */
 @import "@fontsource/nunito/400.css";
 @import "@fontsource/nunito/600.css";
 @import "@fontsource/nunito/700.css";
@@ -12,3 +20,19 @@
 @import "@fortawesome/fontawesome-free/css/all.min.css";
 
 @import "./app.css";
+
+/* Colores del manual 2027. La escala "marca" va del azul claro al azul noche. */
+@theme {
+  --color-marca-50: #eef7fb;
+  --color-marca-100: #d9eef6;
+  --color-marca-200: #b3dfee;
+  --color-marca-300: #7fcae3;
+  --color-marca-400: #20bdbc; /* turquesa */
+  --color-marca-500: #0278b0;
+  --color-marca-600: #01669b; /* azul */
+  --color-marca-700: #025683;
+  --color-marca-800: #043f63;
+  --color-marca-900: #031831; /* azul noche */
+  --color-dorado: #df9c33;
+  --color-dorado-claro: #ebb158;
+}

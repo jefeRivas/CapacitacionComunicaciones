@@ -30,7 +30,7 @@ function reiniciar() {
 
 <template>
     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h2 class="text-3xl font-extrabold text-orange-800 flex items-center gap-3"><i class="fa-solid fa-list-check text-orange-500"></i> Checklist del Servicio</h2>
+        <h2 class="titulo-banda"><i class="fa-solid fa-list-check"></i> Checklist del Servicio</h2>
         <button class="text-sm font-bold border-2 border-slate-300 text-slate-600 hover:bg-slate-50 px-4 py-2 rounded-lg transition-colors" @click="reiniciar">
             <i class="fa-solid fa-rotate-left mr-1"></i> Reiniciar checklist
         </button>
@@ -45,20 +45,20 @@ function reiniciar() {
     <!-- Móvil: lista desplegable (evita deslizar de lado y cambiar de pestaña) -->
     <div class="sm:hidden mb-4">
         <label for="check-filter-select" class="block text-sm font-bold text-slate-500 mb-1"><i class="fa-solid fa-filter mr-1"></i>Mostrar:</label>
-        <select id="check-filter-select" v-model="filtro" class="w-full border-2 border-orange-200 bg-white text-orange-800 font-bold rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-orange-400"><option value="all">Todos</option><option v-for="s in CHECK_DATA" :key="s.id" :value="s.id">{{ s.title }}</option></select>
+        <select id="check-filter-select" v-model="filtro" class="w-full border-2 border-marca-200 bg-white text-marca-800 font-bold rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-marca-400"><option value="all">Todos</option><option v-for="s in CHECK_DATA" :key="s.id" :value="s.id">{{ s.title }}</option></select>
     </div>
 
-    <div class="bg-white rounded-xl border border-orange-100 shadow-sm p-4 mb-6">
+    <div class="bg-white rounded-xl border border-marca-100 shadow-sm p-4 mb-6">
         <div class="flex justify-between text-sm font-bold text-slate-500 mb-2">
             <span>Progreso total</span><span id="check-progress-text">{{ total.texto }}</span>
         </div>
-        <div class="w-full bg-orange-100 rounded-full h-3 overflow-hidden">
-            <div id="check-progress-bar" class="bg-orange-500 h-3 rounded-full transition-all" :style="{ width: total.pct + '%' }"></div>
+        <div class="w-full bg-marca-100 rounded-full h-3 overflow-hidden">
+            <div id="check-progress-bar" class="bg-marca-500 h-3 rounded-full transition-all" :style="{ width: total.pct + '%' }"></div>
         </div>
     </div>
 
     <div id="check-sections" class="space-y-8 mb-8">
-        <section v-for="sec in CHECK_DATA" v-show="filtro === 'all' || filtro === sec.id" :key="sec.id" :data-section="sec.id" class="bg-white rounded-2xl border border-orange-100 shadow-sm overflow-hidden">
+        <section v-for="sec in CHECK_DATA" v-show="filtro === 'all' || filtro === sec.id" :key="sec.id" :data-section="sec.id" class="bg-white rounded-2xl border border-marca-100 shadow-sm overflow-hidden">
             <div :class="`${sec.head} text-white px-6 py-3 font-bold text-xl flex items-center justify-between gap-2`">
                 <span class="flex items-center gap-2"><i :class="`fa-solid ${sec.icon}`"></i> {{ sec.title }}</span>
                 <span class="text-sm font-semibold" :data-section-text="sec.id">{{ porSeccion[sec.id].texto }}</span>

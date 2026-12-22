@@ -6,7 +6,7 @@ export interface ColumnaCheck { key: 'antes' | 'durante' | 'despues'; label: str
 export const CHECK_DATA: SeccionCheck[] = [
     {
         id: 'cam', title: 'Cámaras', icon: 'fa-video',
-        head: 'bg-orange-600', track: 'bg-orange-100', bar: 'bg-orange-500',
+        head: 'bg-marca-600', track: 'bg-marca-100', bar: 'bg-marca-500',
         antes: [
             ['c-a1', 'Llegar a tiempo (1 hora antes los domingos, media hora entre semana)'],
             ['c-a2', 'Solicitar chaleco y radio; radio cargado y audífonos puestos; probar comunicación con el operador en cabina'],
@@ -144,7 +144,7 @@ export const CHECK_DATA: SeccionCheck[] = [
 ];
 
 export const COLS: ColumnaCheck[] = [
-    { key: 'antes',   label: 'Antes',   icon: 'fa-regular fa-clock',  cls: 'text-orange-700' },
+    { key: 'antes',   label: 'Antes',   icon: 'fa-regular fa-clock',  cls: 'text-marca-700' },
     { key: 'durante', label: 'Durante', icon: 'fa-solid fa-play',     cls: 'text-emerald-700' },
     { key: 'despues', label: 'Después', icon: 'fa-solid fa-power-off', cls: 'text-slate-700' }
 ];

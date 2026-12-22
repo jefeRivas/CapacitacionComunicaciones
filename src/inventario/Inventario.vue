@@ -261,15 +261,15 @@ onMounted(() => { window.cerrarModalInv = () => cerrar(); });
 
 <template>
     <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <h2 class="text-3xl font-extrabold text-orange-800 flex items-center gap-3"><i class="fa-solid fa-boxes-stacked text-orange-500"></i> Inventario</h2>
-        <button id="inv-login-btn" :class="['text-sm font-bold text-slate-500 hover:text-orange-700', { hidden: admin }]" @click="puente.iniciarSesion('inventario')"><i class="fa-solid fa-lock mr-1"></i><span class="underline">Administrar</span></button>
+        <h2 class="titulo-banda"><i class="fa-solid fa-boxes-stacked"></i> Inventario</h2>
+        <button id="inv-login-btn" :class="['text-sm font-bold text-slate-500 hover:text-marca-700', { hidden: admin }]" @click="puente.iniciarSesion('inventario')"><i class="fa-solid fa-lock mr-1"></i><span class="underline">Administrar</span></button>
     </div>
     <p class="text-slate-600 mb-4">Equipos del ministerio y su estado. Si algo no funciona bien, toca <strong>Reportar novedad</strong> en el equipo.</p>
 
     <div id="inv-admin-bar" :class="[{ hidden: !admin }, 'bg-slate-800 text-white rounded-2xl p-3 sm:p-4 mb-4']">
         <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-bold uppercase tracking-wide text-slate-300 mr-1"><i class="fa-solid fa-user-shield mr-1 text-orange-400"></i>Administrador</span>
-            <button class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 font-bold text-sm" @click="abrirEquipo()"><i class="fa-solid fa-plus"></i> Agregar equipo</button>
+            <span class="text-xs font-bold uppercase tracking-wide text-slate-300 mr-1"><i class="fa-solid fa-user-shield mr-1 text-marca-400"></i>Administrador</span>
+            <button class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-marca-600 hover:bg-marca-700 font-bold text-sm" @click="abrirEquipo()"><i class="fa-solid fa-plus"></i> Agregar equipo</button>
             <button class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 font-bold text-sm" @click="exportarExcel"><i class="fa-solid fa-file-excel"></i> Excel</button>
             <button class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 font-bold text-sm" @click="imprimir"><i class="fa-solid fa-file-pdf"></i> PDF / Imprimir</button>
             <button class="ml-auto text-xs font-bold text-slate-300 hover:text-white underline" @click="puente.cerrarSesion()">Cerrar sesión</button>
@@ -293,33 +293,33 @@ onMounted(() => { window.cerrarModalInv = () => cerrar(); });
     <div class="flex flex-col sm:flex-row gap-2 mb-4">
         <div class="relative flex-1">
             <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-            <input v-model="busqueda" type="search" id="inv-buscar" placeholder="Buscar (nombre, código, marca, referencia...)" class="w-full border border-orange-200 bg-white rounded-full pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400">
+            <input v-model="busqueda" type="search" id="inv-buscar" placeholder="Buscar (nombre, código, marca, referencia...)" class="w-full border border-marca-200 bg-white rounded-full pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-marca-400">
         </div>
         <div class="grid grid-cols-3 gap-2 sm:flex">
-            <select v-model="fEstado" id="inv-f-estado" class="border border-orange-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"><option value="">Estado</option><option value="bueno">Bueno</option><option value="novedad">Con novedad</option><option value="malo">Malo</option></select>
-            <select v-model="fCategoria" id="inv-f-categoria" class="border border-orange-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"><option value="">Categoría</option><option v-for="c in categorias" :key="c">{{ c }}</option></select>
-            <select v-model="fUso" id="inv-f-uso" class="border border-orange-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"><option value="">Uso</option><option value="si">En uso</option><option value="no">Sin usar</option></select>
+            <select v-model="fEstado" id="inv-f-estado" class="border border-marca-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-marca-400"><option value="">Estado</option><option value="bueno">Bueno</option><option value="novedad">Con novedad</option><option value="malo">Malo</option></select>
+            <select v-model="fCategoria" id="inv-f-categoria" class="border border-marca-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-marca-400"><option value="">Categoría</option><option v-for="c in categorias" :key="c">{{ c }}</option></select>
+            <select v-model="fUso" id="inv-f-uso" class="border border-marca-200 bg-white rounded-full px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-marca-400"><option value="">Uso</option><option value="si">En uso</option><option value="no">Sin usar</option></select>
         </div>
     </div>
 
     <div class="flex items-center justify-between gap-2 mb-3">
         <p id="inv-conteo" class="text-sm font-bold text-slate-500">{{ conteo }}</p>
-        <div class="inline-flex bg-white border border-orange-200 rounded-full p-1" role="group" aria-label="Forma de ver el inventario">
+        <div class="inline-flex bg-white border border-marca-200 rounded-full p-1" role="group" aria-label="Forma de ver el inventario">
             <button type="button" data-vista="tarjetas" class="inv-vista-btn" :aria-pressed="vista === 'tarjetas' ? 'true' : 'false'" title="Ver en tarjetas" @click="elegirVista('tarjetas')"><i class="fa-solid fa-grip"></i><span>Tarjetas</span></button>
             <button type="button" data-vista="lista" class="inv-vista-btn" :aria-pressed="vista === 'lista' ? 'true' : 'false'" title="Ver en lista" @click="elegirVista('lista')"><i class="fa-solid fa-list"></i><span>Lista</span></button>
         </div>
     </div>
 
     <!-- Vista en lista: una fila por equipo; al tocarla se despliega la tarjeta completa -->
-    <div v-if="estado.invCarga === 'ok' && filtrados.length && vista === 'lista'" id="inv-lista" class="bg-white border border-orange-100 rounded-2xl shadow-sm overflow-hidden divide-y divide-orange-100">
-        <div class="inv-lista-enc hidden md:grid gap-[.6rem] px-[.9rem] py-2 bg-orange-50 text-[11px] font-extrabold uppercase text-orange-800">
+    <div v-if="estado.invCarga === 'ok' && filtrados.length && vista === 'lista'" id="inv-lista" class="bg-white border border-marca-100 rounded-2xl shadow-sm overflow-hidden divide-y divide-marca-100">
+        <div class="inv-lista-enc hidden md:grid gap-[.6rem] px-[.9rem] py-2 bg-marca-50 text-[11px] font-extrabold uppercase text-marca-800">
             <span>Código</span><span>Equipo</span><span>Marca · Referencia</span><span>Ubicación</span><span>Cant.</span><span>Estado</span><span>Uso</span><span></span>
         </div>
-        <div v-for="e in filtrados" :key="e.id" :class="abiertosLista.has(e.id) ? 'bg-orange-50/60' : ''">
+        <div v-for="e in filtrados" :key="e.id" :class="abiertosLista.has(e.id) ? 'bg-marca-50/60' : ''">
             <button type="button" :data-fila="e.id" class="inv-fila-cab" :aria-expanded="abiertosLista.has(e.id) ? 'true' : 'false'" @click="alternarFila(e.id)">
                 <span :class="`text-[11px] font-extrabold ${e.codigo ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-400'} rounded px-1.5 py-0.5 justify-self-start`">{{ e.codigo || '—' }}</span>
                 <span class="min-w-0">
-                    <span class="block font-bold text-slate-800 truncate"><i :class="`fa-solid ${catDe(e.categoria).i} text-orange-400 mr-1.5 md:hidden`"></i>{{ e.nombre }}<template v-if="(e.cantidad || 1) > 1">{{ ' ' }}<span class="text-xs text-slate-500 md:hidden">× {{ e.cantidad }}</span></template></span>
+                    <span class="block font-bold text-slate-800 truncate"><i :class="`fa-solid ${catDe(e.categoria).i} text-marca-400 mr-1.5 md:hidden`"></i>{{ e.nombre }}<template v-if="(e.cantidad || 1) > 1">{{ ' ' }}<span class="text-xs text-slate-500 md:hidden">× {{ e.cantidad }}</span></template></span>
                     <span class="block text-xs text-slate-500 truncate">{{ e.categoria || 'Otros' }}<template v-if="abiertosDe(e.id)">{{ ' · ' }}<span class="text-amber-700 font-bold"><i class="fa-solid fa-triangle-exclamation"></i> {{ abiertosDe(e.id) }} novedad{{ abiertosDe(e.id) === 1 ? '' : 'es' }}</span></template></span>
                 </span>
                 <span class="md-col text-sm text-slate-600 truncate"><template v-if="e.marca || e.referencia">{{ [e.marca, e.referencia].filter(Boolean).join(' · ') }}</template><span v-else class="text-slate-300">—</span></span>
@@ -351,7 +351,7 @@ onMounted(() => { window.cerrarModalInv = () => cerrar(); });
         <div id="inv-equipo-modal" :class="['modal-overlay fixed inset-0 z-[105] items-center justify-center p-3 sm:p-6 bg-slate-900/70', { open: modal === 'equipo' }]" role="dialog" aria-labelledby="inv-equipo-titulo" @click.self="cerrar">
             <form id="inv-equipo-form" class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[94vh] flex flex-col" @submit.prevent>
                 <div class="bg-slate-800 text-white px-5 py-4 rounded-t-2xl flex justify-between items-center">
-                    <h2 id="inv-equipo-titulo" class="text-lg font-bold"><i class="fa-solid fa-box text-orange-400 mr-2"></i>{{ editando ? 'Editar equipo' : 'Agregar equipo' }}</h2>
+                    <h2 id="inv-equipo-titulo" class="text-lg font-bold"><i class="fa-solid fa-box text-marca-400 mr-2"></i>{{ editando ? 'Editar equipo' : 'Agregar equipo' }}</h2>
                     <button type="button" class="text-slate-300 hover:text-white text-xl" aria-label="Cerrar" @click="cerrar"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="p-5 overflow-y-auto space-y-4 bg-slate-50">
@@ -384,7 +384,7 @@ onMounted(() => { window.cerrarModalInv = () => cerrar(); });
                 </div>
                 <div class="px-5 py-4 border-t border-slate-200 flex justify-end gap-3 bg-white rounded-b-2xl">
                     <button type="button" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl" @click="cerrar">Cancelar</button>
-                    <button type="submit" id="inv-guardar-btn" :disabled="!!ocupado.guardar" class="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl" @click="guardarEquipo">
+                    <button type="submit" id="inv-guardar-btn" :disabled="!!ocupado.guardar" class="px-5 py-2.5 bg-marca-600 hover:bg-marca-700 text-white font-bold rounded-xl" @click="guardarEquipo">
                         <template v-if="ocupado.guardar"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Un momento…</template><template v-else><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar</template>
                     </button>
                 </div>
@@ -399,7 +399,7 @@ onMounted(() => { window.cerrarModalInv = () => cerrar(); });
                     <button type="button" class="text-white/80 hover:text-white text-xl" aria-label="Cerrar" @click="cerrar"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 <div class="p-5 overflow-y-auto space-y-4">
-                    <p id="inv-rep-equipo" class="font-bold text-slate-800"><template v-if="reportando"><i :class="`fa-solid ${catDe(reportando.categoria).i} text-orange-500 mr-1`"></i>{{ reportando.codigo ? reportando.codigo + ' · ' : '' }}{{ reportando.nombre }}</template></p>
+                    <p id="inv-rep-equipo" class="font-bold text-slate-800"><template v-if="reportando"><i :class="`fa-solid ${catDe(reportando.categoria).i} text-marca-500 mr-1`"></i>{{ reportando.codigo ? reportando.codigo + ' · ' : '' }}{{ reportando.nombre }}</template></p>
                     <div>
                         <label class="inv-lbl">Tu nombre</label>
                         <select v-model="rep.autor" id="inv-rep-autor" class="inv-in" @change="cambioAutor"><option value="">— Elige tu nombre —</option><option v-for="n in nombresEquipo" :key="n">{{ n }}</option><option value="__otro">Otra persona…</option></select>
