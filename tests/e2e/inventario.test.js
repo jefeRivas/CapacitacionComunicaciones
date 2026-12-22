@@ -78,7 +78,7 @@ const tarjetas = (page) => page.$$eval('#inv-lista article', as => as.map(a => a
     pass('miembro: no ve la barra de administración, sí el enlace "Administrar"', !(await mie.isVisible('#inv-admin-bar')) && await mie.isVisible('#inv-login-btn'));
 
     // --- Agregar equipos ---
-    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.waitForTimeout(200);
+    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.waitForFunction(() => document.activeElement.id === 'inv-nombre'); await adm.waitForTimeout(200);
     pass('el código se sugiere solo según la categoría', (await adm.inputValue('#inv-codigo')) === 'CAM-01');
     await adm.fill('#inv-nombre', 'Cámara Sony'); await adm.fill('#inv-marca', 'Sony'); await adm.fill('#inv-referencia', 'HXR-NX100');
     await adm.fill('#inv-serie', 'S-998877'); await adm.fill('#inv-ubicacion', 'Cabina'); await adm.fill('#inv-fecha', '2024-03-15');
@@ -87,13 +87,13 @@ const tarjetas = (page) => page.$$eval('#inv-lista article', as => as.map(a => a
     await adm.click('#inv-guardar-btn'); await adm.waitForTimeout(600);
     let t = await tarjetas(adm);
     pass('equipo agregado y visible con sus datos', t.length === 1 && ['CAM-01', 'Cámara Sony', 'Sony · HXR-NX100', 'Cabina', 'Ingreso 15/03/2024', 'Serie S-998877', 'Bueno', 'En uso', 'Incluye estuche'].every(x => t[0].includes(x)), t[0]);
-    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.waitForTimeout(200);
+    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.waitForFunction(() => document.activeElement.id === 'inv-nombre'); await adm.waitForTimeout(200);
     await adm.selectOption('#inv-categoria', 'Audio / Micrófonos');
     pass('al cambiar la categoría cambia el código sugerido', (await adm.inputValue('#inv-codigo')) === 'MIC-01');
     await adm.fill('#inv-nombre', 'Micrófono inalámbrico Shure'); await adm.fill('#inv-marca', 'Shure'); await adm.fill('#inv-cantidad', '4');
     await adm.click('#inv-estado-opciones label:has-text("Malo")'); await adm.uncheck('#inv-enuso');
     await adm.click('#inv-guardar-btn'); await adm.waitForTimeout(600);
-    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.selectOption('#inv-categoria', 'Energía / Plantas');
+    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.waitForFunction(() => document.activeElement.id === 'inv-nombre'); await adm.selectOption('#inv-categoria', 'Energía / Plantas');
     await adm.fill('#inv-nombre', 'Planta de sonido'); await adm.fill('#inv-ubicacion', 'Cabina'); await adm.click('#inv-guardar-btn'); await adm.waitForTimeout(600);
     t = await tarjetas(adm);
     pass('3 equipos; ordenados con los malos primero', t.length === 3 && t[0].includes('Micrófono inalámbrico Shure × 4') && t[0].includes('Malo') && t[0].includes('Sin usar'), t.map(x => x.slice(0, 40)).join(' | '));
@@ -101,7 +101,7 @@ const tarjetas = (page) => page.$$eval('#inv-lista article', as => as.map(a => a
     pass('el miembro ve los cambios en vivo', t.length === 3);
 
     // --- Validación y edición ---
-    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.fill('#inv-nombre', 'Otra cámara'); await adm.fill('#inv-codigo', 'cam-01');
+    await adm.click('#inv-admin-bar button:has-text("Agregar equipo")'); await adm.waitForFunction(() => document.activeElement.id === 'inv-nombre'); await adm.fill('#inv-nombre', 'Otra cámara'); await adm.fill('#inv-codigo', 'cam-01');
     await adm.click('#inv-guardar-btn'); await adm.waitForTimeout(500);
     pass('código repetido: avisa y no guarda', (await adm.textContent('#alert-msg')).includes('CAM-01') && (await tarjetas(adm)).length === 3);
     await adm.evaluate(() => { document.getElementById('alert-modal').classList.remove('open'); window.cerrarModalInv('inv-equipo-modal'); });

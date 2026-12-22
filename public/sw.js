@@ -11,7 +11,7 @@
  *  - Recibe las notificaciones (push) que envía el administrador al cambiar la
  *    programación y abre la app al tocarlas.
  */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'comunicaciones-' + VERSION;
 const PRECACHE = [
   '/',
@@ -21,7 +21,7 @@ const PRECACHE = [
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
   '/icons/favicon-32.png',
-  '/icons/icon.svg',
+  '/icons/favicon-96.png',
   '/icons/badge-96.png'
 ];
 

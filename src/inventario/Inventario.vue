@@ -242,8 +242,8 @@ function imprimir() {
     const [y, m, d] = hoyCO().split('-');
     // #inv-print está en index.html (hijo directo de <body>, necesario para la hoja de impresión)
     (document.getElementById('inv-print') as HTMLElement).innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #ea580c;padding-bottom:6px;margin-bottom:10px">
-            <div><div style="font-size:11px;font-weight:800;color:#c2410c;letter-spacing:.05em">MMM BOSTON MEDELLÍN · COMUNICACIONES</div>
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #01669b;padding-bottom:6px;margin-bottom:10px">
+            <div><div style="font-size:11px;font-weight:800;color:#025683;letter-spacing:.05em">MMM BOSTON MEDELLÍN · COMUNICACIONES</div>
             <div style="font-size:22px;font-weight:800">Inventario de equipos</div></div>
             <div style="font-size:11px;color:#475569;text-align:right">Fecha: ${d}/${m}/${y}<br>Total: ${lista.length} · Bueno: ${n('bueno')} · Con novedad: ${n('novedad')} · Malo: ${n('malo')} · En uso: ${lista.filter(e => e.enUso).length}</div>
         </div>

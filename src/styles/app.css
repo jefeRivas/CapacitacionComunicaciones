@@ -191,9 +191,9 @@ th { background: #e6f3f9; font-size: .8rem; text-transform: uppercase; letter-sp
     body.imprimiendo-inv #inv-print { display: block !important; }
     body.imprimiendo-inv { background: #fff !important; }
 }
-#inv-print { font-family: 'Nunito', Arial, sans-serif; color: #1e293b; }
+#inv-print { font-family: 'Outfit', Arial, sans-serif; color: #1e293b; }
 #inv-print table { width: 100%; border-collapse: collapse; font-size: 10px; table-layout: fixed; }
-#inv-print th { background: #ffedd5; color: #9a3412; padding: 4px 5px; border: 1px solid #fed7aa; text-align: left; font-size: 9px; text-transform: none; letter-spacing: 0; }
+#inv-print th { background: #d9eef6; color: #043f63; padding: 4px 5px; border: 1px solid #b3dfee; text-align: left; font-size: 9px; text-transform: none; letter-spacing: 0; }
 #inv-print td { padding: 4px 5px; border: 1px solid #e2e8f0; vertical-align: top; color: #1e293b; overflow-wrap: anywhere; }
 @page { margin: 12mm; }
 
