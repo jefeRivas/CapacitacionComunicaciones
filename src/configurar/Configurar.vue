@@ -250,8 +250,18 @@ function quitarEvento(idx: number) {
 const avisarEvento = (e: Evento) => enviarAvisoEvento(e, marcar('ev:' + e.id));
 
 // ---- Notas ----
-const addCfgNote = () => notas.value.push({ k: llave(), texto: '', conIcono: true });
-const quitarNota = (n: NotaUI) => { notas.value = notas.value.filter(x => x !== n); };
+// En el celular cada nota tiene un menú de tres puntos (ícono y eliminar) y empieza sin ícono; en el computador sigue igual.
+const enCelular = () => window.matchMedia('(max-width: 639px)').matches;
+const menuNota = ref(0);   // nota con el menú de tres puntos abierto (0 = ninguna)
+function addCfgNote() {
+    const movil = enCelular();
+    notas.value.push({ k: llave(), texto: '', conIcono: !movil });
+    if (movil) enfocarUltimo('#cfg-notas-container .cfg-nota-m-texto');
+}
+const quitarNota = (n: NotaUI) => { notas.value = notas.value.filter(x => x !== n); menuNota.value = 0; };
+const alternarIcono = (n: NotaUI) => { n.conIcono = !n.conIcono; menuNota.value = 0; };
+document.addEventListener('click', (e) => { if (menuNota.value && !(e.target as Element).closest('.cfg-nota-menu')) menuNota.value = 0; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') menuNota.value = 0; });
 
 // ---- Código del grupo para reportar novedades del inventario ----
 async function consultarCodigo() {
@@ -338,15 +348,15 @@ async function guardar() {
                 <button v-for="t in TABS" :id="'admin-tab-' + t.n" :key="t.n" type="button" :class="claseMenuBoton(tab === t.n)" :aria-current="tab === t.n ? 'page' : undefined" @click="irA(t.n)"><i :class="`${t.i} text-base lg:w-5 lg:text-center`"></i><span>{{ t.t }}</span></button>
             </nav>
             <div class="flex-1 min-w-0">
-              <div id="admin-pane-prog" :class="['space-y-6', { hidden: tab !== 'prog' }]">
+              <div id="admin-pane-prog" :class="tab === 'prog' ? 'flex flex-col gap-6' : 'hidden'">
                 <!-- Título -->
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
                     <label class="block font-bold text-slate-700 mb-1">Título / Rango de Fechas</label>
                     <input id="cfg-titulo" v-model="titulo" type="text" class="w-full border border-slate-300 p-2 rounded focus:ring-2 focus:ring-marca-500 outline-none">
                 </div>
 
-                <!-- Cumpleaños de la semana -->
-                <div class="bg-white p-4 rounded-xl shadow-sm border border-pink-200">
+                <!-- Cumpleaños de la semana (en el celular va al final) -->
+                <div id="cfg-cumple" class="max-sm:order-last bg-white p-4 rounded-xl shadow-sm border border-pink-200">
                     <div id="cfg-cumple-hoy">
                         <div v-if="cumpleHoy.length" class="mb-4 rounded-xl bg-gradient-to-r from-pink-600 to-marca-500 text-white p-3 flex flex-col sm:flex-row sm:items-center gap-2">
                             <p class="flex-1 font-bold"><span class="text-xl mr-1">🎉</span>Hoy {{ cumpleHoy.length > 1 ? 'cumplen' : 'cumple' }} años: <span class="font-extrabold">{{ joinEs(cumpleHoy.map(c => c.nombre)) }}</span>
@@ -404,9 +414,9 @@ async function guardar() {
                                 <input type="text" :data-d="i" :value="dias[i]" :placeholder="'Día ' + (i + 1)" class="cfg-dia-m flex-1 min-w-0 border border-marca-200 bg-white p-2 rounded text-base font-bold text-marca-800 outline-none focus:ring-2 focus:ring-marca-500" @input="escribirDia(i, ($event.target as HTMLInputElement).value)" @change="aplicarDias">
                             </div>
                             <div class="p-3 space-y-3">
-                                <div v-for="(r, rIdx) in roles" :key="rIdx">
-                                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1"><i :class="`fa-solid ${r.icono} text-slate-400 mr-1`"></i> {{ r.rol }}</label>
-                                    <select :data-r="rIdx" :data-d="i" class="cfg-select w-full border border-slate-300 bg-white p-3 rounded-lg text-base focus:ring-2 focus:ring-marca-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select>
+                                <div v-for="(r, rIdx) in roles" :key="rIdx" class="cfg-rol-m">
+                                    <label :for="`cfg-m-${rIdx}-${i}`" class="text-sm font-bold text-slate-700"><i :class="`fa-solid ${r.icono} text-slate-400 w-5 mr-1 text-center`"></i>{{ r.rol }}</label>
+                                    <select :id="`cfg-m-${rIdx}-${i}`" :data-r="rIdx" :data-d="i" class="cfg-select w-full min-w-0 border border-slate-300 bg-white p-2.5 rounded-lg text-base focus:ring-2 focus:ring-marca-500 outline-none" @change="elegir(rIdx, i, ($event.target as HTMLInputElement).value)"><option v-for="o in opciones(rIdx, i)" :key="o.v" :value="o.v" :selected="o.s">{{ o.t }}</option></select>
                                 </div>
                             </div>
                         </div>
@@ -420,7 +430,21 @@ async function guardar() {
                         <button class="text-xs bg-marca-100 text-marca-700 px-3 py-1.5 rounded hover:bg-marca-200 font-bold" @click="addCfgNote"><i class="fa-solid fa-plus mr-1"></i> Agregar Nota</button>
                     </div>
                     <div id="cfg-notas-container" class="space-y-3">
-                        <div v-for="n in notas" :key="n.k" class="flex items-start gap-3 bg-slate-100 p-3 rounded border border-slate-200 cfg-note-row"><div class="flex flex-col gap-1 items-center justify-center mt-1"><label class="text-[10px] font-bold text-slate-500 uppercase">Ícono</label><input v-model="n.conIcono" type="checkbox" class="cfg-note-icon w-4 h-4 accent-marca-500"></div><textarea v-model="n.texto" class="cfg-note-text w-full flex-grow border border-slate-300 p-2 rounded text-sm min-h-[60px] outline-none focus:ring-1 focus:ring-marca-500"></textarea><button class="text-red-400 hover:text-red-600 p-2" @click="quitarNota(n)"><i class="fa-solid fa-trash"></i></button></div>
+                        <template v-for="n in notas" :key="n.k">
+                        <div class="hidden sm:flex items-start gap-3 bg-slate-100 p-3 rounded border border-slate-200 cfg-note-row"><div class="flex flex-col gap-1 items-center justify-center mt-1"><label class="text-[10px] font-bold text-slate-500 uppercase">Ícono</label><input v-model="n.conIcono" type="checkbox" class="cfg-note-icon w-4 h-4 accent-marca-500"></div><textarea v-model="n.texto" class="cfg-note-text w-full flex-grow border border-slate-300 p-2 rounded text-sm min-h-[60px] outline-none focus:ring-1 focus:ring-marca-500"></textarea><button class="text-red-400 hover:text-red-600 p-2" @click="quitarNota(n)"><i class="fa-solid fa-trash"></i></button></div>
+                        <!-- Celular: el texto crece hacia abajo para verse completo; ícono y eliminar están en los tres puntos -->
+                        <div class="sm:hidden cfg-nota-m flex items-start gap-2 bg-slate-100 py-2 pl-3 pr-1 rounded-xl border border-slate-200">
+                            <i v-if="n.conIcono" class="fa-solid fa-circle-exclamation text-amber-500 mt-3.5" title="Con ícono"></i>
+                            <div class="cfg-crece flex-1 min-w-0" :data-texto="n.texto"><textarea v-model="n.texto" rows="1" class="cfg-nota-m-texto" placeholder="Escribe la nota" aria-label="Texto de la nota"></textarea></div>
+                            <div class="cfg-nota-menu relative shrink-0">
+                                <button type="button" class="w-11 h-11 rounded-full text-slate-500 hover:bg-slate-200" aria-label="Opciones de la nota" aria-haspopup="true" :aria-expanded="menuNota === n.k ? 'true' : 'false'" @click="menuNota = menuNota === n.k ? 0 : n.k"><i class="fa-solid fa-ellipsis-vertical text-lg"></i></button>
+                                <div v-if="menuNota === n.k" class="absolute right-1 top-full z-10 w-48 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden text-sm font-bold">
+                                    <button type="button" class="flex items-center gap-3 w-full px-4 py-3 text-left text-slate-700 hover:bg-marca-50" @click="alternarIcono(n)"><i class="fa-solid fa-circle-exclamation w-4 text-amber-500"></i>{{ n.conIcono ? 'Quitar ícono' : 'Agregar ícono' }}</button>
+                                    <button type="button" class="flex items-center gap-3 w-full px-4 py-3 text-left text-red-600 hover:bg-red-50 border-t border-slate-100" @click="quitarNota(n)"><i class="fa-solid fa-trash w-4"></i>Eliminar</button>
+                                </div>
+                            </div>
+                        </div>
+                        </template>
                     </div>
                 </div>
               </div>

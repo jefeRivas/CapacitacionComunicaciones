@@ -37,6 +37,43 @@ const quitarVentanas = (page) => page.evaluate(() => { document.querySelectorAll
       pass(`sección ${t}: se ve, cabe a lo ancho y Guardar está a la vista`, await ver('#admin-pane-' + t) && await cabe() && await page.$eval('#cfg-guardar', g => { const r = g.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= 0; }));
       await page.screenshot({ path: `${OUT}/cfg-${t}-${vista}.png` });
     }
+    // Orden y forma de Programación: en el celular cambia, en el computador se queda como estaba
+    await page.click('#admin-tab-prog'); await espera(100);
+    const y = (s) => page.$eval(s, e => e.getBoundingClientRect().top);
+    const cel = vista !== 'escritorio';
+    pass(cel ? 'celular: cumpleaños va al final' : 'computador: cumpleaños sigue antes de los participantes', cel ? (await y('#cfg-cumple')) > (await y('#cfg-notas-container')) : (await y('#cfg-cumple')) < (await y('#cfg-roles-body')));
+    if (cel) {
+      const filas = await page.$$eval('#cfg-roles-cards .cfg-rol-m', fs => fs.map(f => { const l = f.querySelector('label'), a = l.getBoundingClientRect(), b = f.querySelector('select').getBoundingClientRect(); return a.right <= b.left && a.top < b.bottom && b.top < a.bottom && l.scrollWidth <= l.clientWidth + 1 && a.height < 30; }));
+      pass('celular: cada rol tiene su lista al frente, en la misma línea', filas.length === 12 && filas.every(Boolean), filas.join());
+      const nt = '#cfg-notas-container .cfg-nota-m-texto', add = 'button:has-text("Agregar Nota")';
+      await page.click(add); await espera(500);
+      pass('celular: la nota nueva empieza sin ícono y con el cursor listo', !(await page.$('.cfg-nota-m > i')) && await page.evaluate(() => document.activeElement.classList.contains('cfg-nota-m-texto')));
+      const h0 = await page.$eval(nt, e => e.clientHeight);
+      const largo = 'Ensayo general el sábado a las 6 de la tarde, llegar con ropa oscura.\n' + 'Traer los radios cargados y revisar las baterías de las cámaras. '.repeat(6) + '\nFin';
+      await page.keyboard.type(largo); await espera(400);
+      const m = await page.$eval(nt, e => ({ h: e.clientHeight, s: e.scrollHeight }));
+      pass('celular: la nota crece y muestra todo el texto', m.h > h0 * 4 && m.s <= m.h + 1, JSON.stringify([h0, m]));
+      pass('celular: al escribir, el final de la nota queda por encima de la barra de guardar', await page.evaluate(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('cfg-guardar').getBoundingClientRect().top + 14) && await cabe());
+      await page.screenshot({ path: `${OUT}/cfg-nota-larga-${vista}.png` });
+      await page.click('.cfg-nota-menu > button'); await page.screenshot({ path: `${OUT}/cfg-nota-menu-${vista}.png` });
+      await page.click('.cfg-nota-menu button:has-text("Agregar ícono")');
+      pass('celular: los tres puntos agregan el ícono y el menú se cierra', !!(await page.$('.cfg-nota-m > i')) && !(await page.$('.cfg-nota-menu button:has-text("Eliminar")')));
+      await page.click(add); await espera(500); await page.keyboard.type('Nota para borrar');
+      await page.click('.cfg-nota-m:last-of-type .cfg-nota-menu > button >> nth=-1'); await page.click('.cfg-nota-menu button:has-text("Eliminar")');
+      pass('celular: los tres puntos eliminan solo esa nota', (await page.$$(nt)).length === 1 && (await page.inputValue(nt)) === largo);
+      await page.click('.cfg-nota-menu > button'); await page.click('#configurar-pagina h2');
+      pass('celular: el menú se cierra al tocar afuera', !(await page.$('.cfg-nota-menu button:has-text("Eliminar")')));
+      await page.click('button:has-text("Guardar Cambios")'); await espera(1200);
+      const ns = await page.evaluate(() => window.__store['artifacts/comunicaciones-app/public/data/config/semana'].notas);
+      pass('celular: la nota se guarda completa y con su ícono', ns.length === 1 && ns[0].conIcono === true && ns[0].texto === largo, JSON.stringify(ns).slice(0, 80));
+      await quitarVentanas(page); await abrir();
+    } else {
+      await page.click('button:has-text("Agregar Nota")');
+      pass('computador: las notas siguen igual (casilla de ícono marcada y botón de eliminar)', await page.isChecked('.cfg-note-row .cfg-note-icon') && await ver('.cfg-note-row button') && !(await ver('.cfg-nota-m')));
+      await page.screenshot({ path: `${OUT}/cfg-notas-escritorio.png`, fullPage: true });
+      await page.click('.cfg-note-row button');
+    }
+    dlgs = [];
     await page.click('#cfg-volver'); await espera();
     pass('sin cambios, «Volver a la app» regresa sin preguntar', !(await ver('#configurar-pagina')) && await ver('#swipe-area') && (await hash()) === '' && !dlgs.length);
     await abrir(); await page.goBack(); await espera();

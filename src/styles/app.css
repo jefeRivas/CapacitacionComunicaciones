@@ -222,6 +222,15 @@ body.en-aportes #swipe-area, body.en-aportes .nav-strip, body.en-aportes #bottom
     .eq-enc .eq-datos { padding-top: .5rem; padding-bottom: .5rem; }
     .eq-activo { flex-direction: row; justify-content: flex-start; gap: .5rem; }
 }
+/* Configurar en el celular: rol y lista en la misma línea; notas que crecen con el texto (una copia invisible del texto da la altura) */
+.cfg-rol-m { display: grid; grid-template-columns: 8.2rem minmax(0, 1fr); align-items: center; gap: .5rem; }
+.cfg-crece { display: grid; }
+.cfg-crece::after { content: attr(data-texto) ' '; visibility: hidden; }
+.cfg-crece::after, .cfg-crece > textarea { grid-area: 1 / 1; min-width: 0; min-height: 2.75rem; padding: .55rem .7rem; border: 1px solid #cbd5e1; border-radius: .6rem; font: inherit; font-size: 16px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cfg-crece > textarea { width: 100%; resize: none; overflow: hidden; background: #fff; outline: none; }
+.cfg-crece > textarea:focus { border-color: #20bdbc; box-shadow: 0 0 0 1px #20bdbc; }
+/* Al escribir, el renglón no queda escondido detrás de la barra de guardar */
+@media (max-width: 639px) { html:has(body.en-configurar) { scroll-padding-bottom: 10rem; } }
 /* Tablero de meses de Aportes (Hermanos): celdas compactas para que quepan los 12 meses */
 .tablero-meses th, .tablero-meses td { padding: .45rem .2rem; }
 .tablero-meses th:first-child, .tablero-meses td:first-child { padding-left: .75rem; padding-right: .75rem; }
