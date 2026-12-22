@@ -1,3 +1,4 @@
+require('../helpers/fecha.js');
 const path = require('path');
 const H = path.join(__dirname, '..', 'helpers'), NM = path.join(__dirname, '..', 'node_modules'), OUT = path.join(__dirname, '..', 'salida');
 require('fs').mkdirSync(OUT, { recursive: true });

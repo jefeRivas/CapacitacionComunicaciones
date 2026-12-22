@@ -1,3 +1,4 @@
+require('../helpers/fecha.js');
 // Configurar como página completa (igual que Aportes), equipo en lista y aviso de cambios sin guardar
 const path = require('path');
 const H = path.join(__dirname, '..', 'helpers'), NM = path.join(__dirname, '..', 'node_modules'), OUT = path.join(__dirname, '..', 'salida');

@@ -1,3 +1,4 @@
+require('../helpers/fecha.js');
 // Seguridad: cabeceras de vercel.json, archivos que no deben publicarse y textos que no deben ejecutarse como código
 const path = require('path');
 const H = path.join(__dirname, '..', 'helpers'), NM = path.join(__dirname, '..', 'node_modules'), OUT = path.join(__dirname, '..', 'salida');

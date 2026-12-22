@@ -8,9 +8,10 @@ import { dbListo } from '../app/datos.ts';
 import { showAlert } from '../ui/alerta.ts';
 import { CLASE_MENU, claseMenuBoton } from '../ui/pagina.ts';
 import { joinEs } from '../util/texto.ts';
-import { MESES, hoyColombia, fechaLarga } from '../util/fechas.ts';
+import { MESES, hoyColombia, lunesDe, fechaLarga } from '../util/fechas.ts';
 import { cumpleValido, cumpleDe, cumpleanosDeSemana, cumpleanosAMostrar, textoSemanaCumple } from '../programacion/cumpleanos.ts';
 import { DIAS_SERVICIO, diaDeColumna, diasDe, disponibleEn } from '../programacion/dias.ts';
+import { esLunes, esDeLaSemana, semanaPropuesta, rangoSemana, tituloSemana, diasSemana } from '../programacion/semana-nueva.ts';
 import { inicioEvento } from '../programacion/eventos.ts';
 import { calcularAsignacion, diasServidos } from '../programacion/asignacion.ts';
 import { apiInventario } from '../inventario/api.ts';
@@ -90,6 +91,9 @@ function abrir() {
     abiertaRef.value = true; document.body.classList.add('en-configurar');
     if (location.hash !== '#configurar') history.pushState({ configurar: true }, '', '#configurar');
     window.scrollTo(0, 0);
+    // Los lunes, si lo guardado es de otra semana, se prepara sola la semana que empieza (no se guarda hasta tocar «Guardar Cambios»)
+    const hoy = hoyColombia();
+    if (esLunes(hoy) && !esDeLaSemana(titulo.value, hoy)) prepararSemana(lunesDe(hoy), true);
 }
 function cerrar() {
     abiertaRef.value = false; document.body.classList.remove('en-configurar');
@@ -159,6 +163,27 @@ const elegir = (r: number, d: number, v: string) => { sel.value[r][d] = v; };
 function asignarAutomaticamente() {
     const hayAlgo = sel.value.some(row => row.some(Boolean));
     if (hayAlgo && !confirm('Se reemplazarán los participantes que ya están en la programación. ¿Continuar?')) return;
+    const { msg, vacios } = llenarPuestos();
+    showAlert(vacios ? 'Programación llenada (incompleta)' : 'Programación llenada', msg, !!vacios);
+}
+// Botón «Nueva semana» (y automático los lunes): título, fechas y participantes de la semana que empieza ese lunes
+const propuesta = computed(() => abiertaRef.value ? semanaPropuesta(hoyColombia(), titulo.value) : '');
+function nuevaSemana() {
+    const lunes = propuesta.value;
+    if (sel.value.some(row => row.some(Boolean)) && !confirm(`Se preparará la semana ${rangoSemana(lunes)} y se reemplazarán los participantes que ves ahora. ¿Continuar?`)) return;
+    prepararSemana(lunes, false);
+}
+function prepararSemana(lunes: string, automatica: boolean) {
+    titulo.value = tituloSemana(lunes);
+    diasSemana(lunes).forEach((d, i) => { dias[i] = d; });
+    aplicarDias();
+    const { msg, vacios } = llenarPuestos();
+    showAlert(vacios ? 'Nueva semana preparada (incompleta)' : 'Nueva semana preparada',
+        `${automatica ? 'Como es lunes, ya quedó lista para revisar la semana' : 'Quedó lista para revisar la semana'} ${rangoSemana(lunes)}. ${msg}`
+        + (notas.value.length ? '\n\nLas notas de «Tener en cuenta» son las de la semana anterior: actualízalas si hace falta.' : ''), !!vacios);
+}
+// Llena los puestos del borrador y devuelve el resumen para mostrarlo
+function llenarPuestos(): { msg: string; vacios: number } {
     // Semana anterior: si cambiaste el título, es la que está guardada; si no, la copia guardada de la semana previa.
     const guardada: Partial<Semana> = estado.dbRaw.semana || estado.semana || {};
     const tit = titulo.value.trim();
@@ -186,7 +211,7 @@ function asignarAutomaticamente() {
         ? `\n\nSemana anterior usada para comparar: «${String(anterior.titulo || 'sin título').trim()}».`
         : '\n\nNo hay una semana anterior registrada para comparar. Consejo: cambia primero el título a la nueva semana y luego usa este botón.';
     msg += '\n\nRevisa y ajusta lo que necesites; nada se guarda hasta que toques «Guardar Cambios».';
-    showAlert(res.vacios ? 'Programación llenada (incompleta)' : 'Programación llenada', msg, !!res.vacios);
+    return { msg, vacios: res.vacios };
 }
 
 // ---- Cumpleaños (con los cambios de Equipo aún sin guardar) ----
@@ -306,7 +331,7 @@ async function guardar() {
 
     // --- Armar programación ---
     const nuevaSemana: Semana = {
-        titulo: titulo.value,
+        titulo: titulo.value.replace(/\s+/g, ' ').trim(),
         dias: [0, 1, 2].map(i => dias[i]),
         roles: roles.value.map((r, rIdx) => ({
             rol: r.rol, icono: r.icono,
@@ -351,8 +376,12 @@ async function guardar() {
               <div id="admin-pane-prog" :class="tab === 'prog' ? 'flex flex-col gap-6' : 'hidden'">
                 <!-- Título -->
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                    <label class="block font-bold text-slate-700 mb-1">Título / Rango de Fechas</label>
-                    <input id="cfg-titulo" v-model="titulo" type="text" class="w-full border border-slate-300 p-2 rounded focus:ring-2 focus:ring-marca-500 outline-none">
+                    <label for="cfg-titulo" class="block font-bold text-slate-700 mb-1">Título / Rango de Fechas</label>
+                    <div class="cfg-crece cfg-titulo-caja" :data-texto="titulo"><textarea id="cfg-titulo" v-model="titulo" rows="1" @keydown.enter.prevent></textarea></div>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-3">
+                        <button id="cfg-nueva-semana" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-marca-600 hover:bg-marca-700 text-white font-bold text-sm shadow-sm transition-colors" @click="nuevaSemana"><i class="fa-solid fa-calendar-plus"></i> Nueva semana</button>
+                        <span id="cfg-nueva-semana-rango" class="text-xs text-slate-500">Prepara la semana <strong>{{ propuesta ? rangoSemana(propuesta) : '' }}</strong>: título, fechas y participantes. Los lunes se hace sola al entrar.</span>
+                    </div>
                 </div>
 
                 <!-- Cumpleaños de la semana (en el celular va al final) -->
