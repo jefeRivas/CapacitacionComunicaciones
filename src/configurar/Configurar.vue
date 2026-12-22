@@ -1,33 +1,33 @@
-<!-- Ventana de Configuración del administrador: programación de la semana, equipo, problemas y eventos.
+<!-- Página de Configuración del administrador (misma forma que Aportes): programación de la semana, equipo, problemas y eventos.
      Trabaja sobre una copia (borrador) de los datos; nada se guarda hasta tocar «Guardar Cambios». -->
 <script setup lang="ts">
-import { ref, reactive, computed, nextTick } from 'vue';
+import { ref, reactive, computed, nextTick, onMounted } from 'vue';
 import { estado, puente } from '../estado.ts';
-import { haySesion } from '../firebase.ts';
+import { auth, haySesion } from '../firebase.ts';
+import { dbListo } from '../app/datos.ts';
 import { showAlert } from '../ui/alerta.ts';
+import { CLASE_MENU, claseMenuBoton } from '../ui/pagina.ts';
 import { joinEs } from '../util/texto.ts';
 import { MESES, hoyColombia, fechaLarga } from '../util/fechas.ts';
-import { DIAS_MES, cumpleValido, cumpleDe, cumpleanosDeSemana, cumpleanosAMostrar, textoSemanaCumple } from '../programacion/cumpleanos.ts';
+import { cumpleValido, cumpleDe, cumpleanosDeSemana, cumpleanosAMostrar, textoSemanaCumple } from '../programacion/cumpleanos.ts';
 import { DIAS_SERVICIO, diaDeColumna, diasDe, disponibleEn } from '../programacion/dias.ts';
 import { inicioEvento } from '../programacion/eventos.ts';
 import { calcularAsignacion, diasServidos } from '../programacion/asignacion.ts';
 import { apiInventario } from '../inventario/api.ts';
 import { felicitarAhora, enviarAvisoEvento } from './avisos.ts';
 import { panelConfig } from './panel.ts';
-import type { Miembro, Problema, Evento, Semana, Rol } from '../tipos.ts';
+import TarjetaMiembro from './TarjetaMiembro.vue';
+import type { Miembro, MiembroUI, Problema, Evento, Semana, Rol } from '../tipos.ts';
 
-// Miembro en edición: con el día y el mes del cumpleaños tal como están en las listas (pueden estar a medio elegir)
-type MiembroUI = Miembro & { uiDia: string; uiMes: string };
 type NotaUI = { k: number; texto: string; conIcono: boolean };
 
 const modal = ref<HTMLElement | null>(null);
 const tab = ref('prog');
-type Tab = { n: string; i: string; t: string; base: string };
-const TABS: Tab[] = [
-    { n: 'prog', i: 'fa-regular fa-calendar-days', t: 'Programación', base: '' },
-    { n: 'equipo', i: 'fa-solid fa-users', t: 'Equipo', base: ' hover:text-marca-600' },
-    { n: 'problemas', i: 'fa-solid fa-screwdriver-wrench', t: 'Problemas', base: ' hover:text-marca-600' },
-    { n: 'eventos', i: 'fa-solid fa-calendar-check', t: 'Eventos', base: ' hover:text-marca-600' }
+const TABS = [
+    { n: 'prog', i: 'fa-regular fa-calendar-days', t: 'Programación' },
+    { n: 'equipo', i: 'fa-solid fa-users', t: 'Equipo' },
+    { n: 'problemas', i: 'fa-solid fa-screwdriver-wrench', t: 'Problemas' },
+    { n: 'eventos', i: 'fa-solid fa-calendar-check', t: 'Eventos' }
 ];
 
 // ---- Borrador (se llena al abrir) ----
@@ -41,6 +41,7 @@ const problemas = ref<Problema[]>([]);
 const eventos = ref<Evento[]>([]);
 const notas = ref<NotaUI[]>([]);                          // [{ k, texto, conIcono }]
 const notificar = ref(true);
+const abiertos = reactive(new Set<string>());   // filas desplegadas en la lista del equipo
 const ocupado = reactive<Record<string, boolean>>({});                   // botones con una acción en curso
 const codigo = ref('');
 const codigoEstado = ref<{ cls: string; i?: string; texto: string } | null>(null);                 // { cls, i, texto }
@@ -71,17 +72,55 @@ function cargar() {
     problemas.value = copia(estado.problemas);
     eventos.value = copia(s.eventos || []).sort((a, b) => (inicioEvento(a) || 0) - (inicioEvento(b) || 0));
     notas.value = (s.notas || []).map(n => ({ k: llave(), texto: n.texto, conIcono: n.conIcono }));
+    fotoInicial.value = foto(); abiertos.clear(); codigo.value = '';
     consultarCodigo();
 }
+// Cambios sin guardar: se compara el borrador con lo que había al abrir
+const fotoInicial = ref('');
+const foto = () => JSON.stringify([titulo.value, dias, roles.value, equipo.value, sel.value, problemas.value, eventos.value, notas.value]);
+const abiertaRef = ref(false);
+const hayCambios = computed(() => abiertaRef.value && foto() !== fotoInicial.value);
 
 // ---- Abrir / cerrar / pestañas ----
+// Configurar es una página completa, igual que Aportes: reemplaza el contenido de la app y tiene su dirección (#configurar),
+// así el botón «Atrás» del celular vuelve a la app y al recargar se sigue en Configurar.
+const abierta = () => abiertaRef.value;
 function abrir() {
     cargar(); tab.value = 'prog';
-    modal.value!.classList.add('open'); document.body.classList.add('overflow-hidden');
+    abiertaRef.value = true; document.body.classList.add('en-configurar');
+    if (location.hash !== '#configurar') history.pushState({ configurar: true }, '', '#configurar');
+    window.scrollTo(0, 0);
 }
-function cerrar() { modal.value!.classList.remove('open'); document.body.classList.remove('overflow-hidden'); }
-Object.assign(panelConfig, { abrir, cerrar, pestana: (t: string) => { tab.value = t; } });
-const claseTab = (t: Tab) => `flex-1 sm:flex-none min-w-0 px-1 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold border-b-4${t.base} ${tab.value === t.n ? 'border-marca-500 text-marca-600' : 'border-transparent text-slate-500'}`;
+function cerrar() {
+    abiertaRef.value = false; document.body.classList.remove('en-configurar');
+    if (location.hash === '#configurar') history.replaceState(null, '', location.pathname + location.search);
+    window.scrollTo(0, 0);
+}
+const confirmarSalida = () => !hayCambios.value || confirm('Tienes cambios sin guardar. ¿Salir de Configuración y perderlos?');
+function salir() { if (!abierta()) return true; if (!confirmarSalida()) return false; cerrar(); return true; }
+// «Volver a la app» y «Cancelar»: igual que el botón Atrás si se llegó desde la app; si no, simplemente se cierra
+function irALaApp() { if (history.state && history.state.configurar) { cerrarAlVolver = true; history.back(); } else cerrar(); }
+let cerrarAlVolver = false;   // ya se confirmó (o ya se guardó): no se pregunta otra vez
+function volver() { if (confirmarSalida()) irALaApp(); }
+window.addEventListener('popstate', () => {
+    const sinPreguntar = cerrarAlVolver; cerrarAlVolver = false;
+    if (location.hash === '#configurar') { if (!abierta()) window.openPasswordPrompt(); return; }
+    if (!abierta()) return;
+    if (sinPreguntar || confirmarSalida()) cerrar();
+    else history.pushState({ configurar: true }, '', '#configurar');   // se queda en la página
+});
+// Cerrar o recargar el navegador con cambios sin guardar: el navegador pregunta antes
+window.addEventListener('beforeunload', (e) => { if (hayCambios.value && !panelConfig.recargando) e.preventDefault(); });
+// Si se abre la app directamente en …/#configurar (o se recarga estando ahí): se espera la sesión y los datos guardados
+onMounted(async () => {
+    if (location.hash !== '#configurar') return;
+    try { if (auth) await auth.authStateReady(); } catch (e) { /* se pedirá iniciar sesión */ }
+    const listo = () => !auth || (dbListo() && (!!estado.usuario || !auth.currentUser));
+    for (let i = 0; i < 80 && !listo(); i++) await new Promise(res => setTimeout(res, 100));
+    if (location.hash === '#configurar' && !abierta()) window.openPasswordPrompt();
+});
+function irA(t: string) { tab.value = t; window.scrollTo(0, 0); }
+Object.assign(panelConfig, { abrir, cerrar, abierta, salir, pestana: irA });
 
 // ---- Días de servicio ----
 const diaCol = (d: number) => diaDeColumna(diasAplicados[d], d);
@@ -154,31 +193,31 @@ function asignarAutomaticamente() {
 const cumpleHoy = computed(() => cumpleanosDeSemana(hoyColombia(), equipo.value, 1));
 const previa = computed(() => cumpleanosAMostrar(equipo.value));
 const sinFecha = computed(() => equipo.value.filter(m => String(m.nombre || '').trim() && !cumpleValido(m.cumple)).length);
-const esHoy = (m: Miembro) => cumpleanosDeSemana(hoyColombia(), [m], 1).length > 0;
-function cambioCumple(m: MiembroUI) {
-    const d = +m.uiDia, mm = +m.uiMes;
-    if (d && mm && d > DIAS_MES[mm - 1]) m.uiDia = String(DIAS_MES[mm - 1]);
-    const dd = +m.uiDia;
-    m.cumple = dd && mm ? `${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}` : '';
-}
-const quitarCumple = (m: MiembroUI) => { m.cumple = ''; m.uiDia = ''; m.uiMes = ''; };
 const enCurso = (k: string) => !!ocupado[k];
 const marcar = (k: string) => () => { ocupado[k] = true; return () => { delete ocupado[k]; }; };
 const felicitarHoy = () => felicitarAhora(cumpleHoy.value, marcar('cumpleHoy'));
 const felicitarMiembro = (m: Miembro) => felicitarAhora([{ id: m.id, nombre: m.nombre.trim() }], marcar('fel:' + m.id));
 
 // ---- Equipo ----
+// Vista en tarjetas o en lista (se recuerda en este dispositivo)
+const leerVista = () => { try { return localStorage.getItem('cfg_equipo_vista'); } catch (e) { return null; } };
+const vista = ref(leerVista() === 'lista' ? 'lista' : 'tarjetas');
+const elegirVista = (v: 'tarjetas' | 'lista') => { vista.value = v; try { localStorage.setItem('cfg_equipo_vista', v); } catch (e) { /* no se recuerda */ } };
+const alternarFila = (id: string) => { abiertos.has(id) ? abiertos.delete(id) : abiertos.add(id); };
+const activos = computed(() => equipo.value.filter(m => m.activo).length);
+const diasCortos = (m: Miembro) => DIAS_SERVICIO.filter(d => diasDe(m).includes(d.k)).map(d => d.l.slice(0, 3)).join(' · ');
+const cumpleCorto = (m: Miembro) => { const c = cumpleDe(m); return `${c.d} ${MESES[c.m - 1].slice(0, 3).toLowerCase()}`; };
 async function enfocarUltimo(selector: string) {
     await nextTick();
     const inputs = modal.value!.querySelectorAll<HTMLElement>(selector);
     if (inputs.length) { const last = inputs[inputs.length - 1]; last.focus(); last.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }
 function addMember() {
-    equipo.value.push({ id: nuevoId('m'), nombre: '', activo: true, skills: [], dias: DIAS_SERVICIO.map(d => d.k), uiDia: '', uiMes: '' });
+    const id = nuevoId('m');
+    abiertos.add(id);
+    equipo.value.push({ id, nombre: '', activo: true, skills: [], dias: DIAS_SERVICIO.map(d => d.k), uiDia: '', uiMes: '' });
     enfocarUltimo('#cfg-equipo-container input[type=text]');
 }
-function cambiarSkill(m: Miembro, rn: string, on: boolean) { m.skills = roleNames().filter(x => x === rn ? on : m.skills.includes(x)); }
-function cambiarDia(m: Miembro, k: string, on: boolean) { const ds = diasDe(m); m.dias = DIAS_SERVICIO.map(d => d.k).filter(x => x === k ? on : ds.includes(x)); }
 function quitarMiembro(idx: number) {
     const m = equipo.value[idx];
     if (!confirm('¿Eliminar a ' + (m.nombre || 'este miembro') + ' del equipo? También se quitará de la programación.')) return;
@@ -242,10 +281,10 @@ async function guardarCodigo() {
 async function guardar() {
     // --- Validar equipo ---
     const nombres = equipo.value.map(m => m.nombre.trim());
-    if (nombres.some(n => !n)) { tab.value = 'equipo'; showAlert('Falta un nombre', 'Hay miembros del equipo sin nombre. Escríbelo o elimina la fila.', true); return; }
+    if (nombres.some(n => !n)) { equipo.value.forEach(m => { if (!m.nombre.trim()) abiertos.add(m.id); }); irA('equipo'); showAlert('Falta un nombre', 'Hay miembros del equipo sin nombre. Escríbelo o elimina la fila.', true); return; }
     const lower = nombres.map(n => n.toLowerCase());
     const dup = lower.find((n, i) => lower.indexOf(n) !== i);
-    if (dup) { tab.value = 'equipo'; showAlert('Nombre repetido', 'Hay dos miembros con el mismo nombre. Diferéncialos (por ejemplo, con el apellido).', true); return; }
+    if (dup) { irA('equipo'); showAlert('Nombre repetido', 'Hay dos miembros con el mismo nombre. Diferéncialos (por ejemplo, con el apellido).', true); return; }
 
     const validRoles = roleNames();
     const miembros = equipo.value.map(m => ({
@@ -270,39 +309,35 @@ async function guardar() {
     const listaProblemas = problemas.value
         .map(p => ({ id: p.id, problema: (p.problema || '').trim(), causas: (p.causas || '').trim(), revisar: (p.revisar || '').trim() }))
         .filter(p => p.problema || p.causas || p.revisar);
-    if (listaProblemas.some(p => !p.problema)) { tab.value = 'problemas'; showAlert('Falta el título de un problema', 'Hay un problema sin título. Escríbelo o elimina esa tarjeta.', true); return; }
+    if (listaProblemas.some(p => !p.problema)) { irA('problemas'); showAlert('Falta el título de un problema', 'Hay un problema sin título. Escríbelo o elimina esa tarjeta.', true); return; }
 
     // --- Eventos: se descartan filas vacías y los que pasaron hace más de 30 días ---
     const lista = eventos.value
         .map(e => ({ id: e.id, titulo: (e.titulo || '').trim(), fecha: e.fecha || '', hora: e.hora || '', descripcion: (e.descripcion || '').trim() }))
         .filter(e => e.titulo || e.fecha || e.hora || e.descripcion);
     const evMal = lista.find(e => !e.titulo || !Number.isFinite(inicioEvento(e)));
-    if (evMal) { tab.value = 'eventos'; showAlert('Falta información de un evento', 'Cada evento necesita nombre, fecha y hora' + (evMal.titulo ? ' (revisa «' + evMal.titulo + '»)' : '') + '. Complétalo o elimínalo.', true); return; }
+    if (evMal) { irA('eventos'); showAlert('Falta información de un evento', 'Cada evento necesita nombre, fecha y hora' + (evMal.titulo ? ' (revisa «' + evMal.titulo + '»)' : '') + '. Complétalo o elimínalo.', true); return; }
     nuevaSemana.eventos = lista
         .filter(e => inicioEvento(e) > Date.now() - 30 * 24 * 3600 * 1000)
         .sort((a, b) => inicioEvento(a) - inicioEvento(b));
 
-    if (await puente.guardarConfig({ nuevaSemana, miembros, problemas: listaProblemas, notificar: notificar.value })) cerrar();
+    if (await puente.guardarConfig({ nuevaSemana, miembros, problemas: listaProblemas, notificar: notificar.value })) irALaApp();
 }
 </script>
 
 <template>
-    <div id="admin-modal" ref="modal" class="modal-overlay fixed inset-0 z-[110] items-center justify-center p-3 sm:p-6 bg-slate-900/80" role="dialog" @click.self="cerrar">
-        <div class="modal-card bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95vh] flex flex-col border border-marca-200">
-            <div class="bg-slate-800 text-white px-6 py-4 rounded-t-2xl flex justify-between items-center">
-                <h2 class="text-xl font-bold"><i class="fa-solid fa-gear text-marca-400 mr-2"></i> Configuración</h2>
-                <div class="flex items-center gap-4">
-                    <button id="admin-logout-btn" :class="['text-xs sm:text-sm font-bold text-slate-300 hover:text-white underline', { hidden: !estado.usuario }]" @click="puente.cerrarSesion()"><i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar sesión</button>
-                    <button class="text-slate-300 hover:text-white transition-colors text-xl" @click="cerrar"><i class="fa-solid fa-xmark"></i></button>
-                </div>
-            </div>
-
-            <!-- Pestañas internas -->
-            <div class="flex border-b border-slate-200 bg-white px-1 sm:px-4">
-                <button v-for="t in TABS" :id="'admin-tab-' + t.n" :key="t.n" :class="claseTab(t)" @click="tab = t.n"><i :class="`${t.i} block sm:inline mb-0.5 sm:mb-0 sm:mr-1`"></i> {{ t.t }}</button>
-            </div>
-
-            <div class="p-6 overflow-y-auto flex-grow space-y-6 bg-slate-50">
+    <!-- Página de configuración (reemplaza el contenido de la app mientras está abierta; ver abrir()) -->
+    <section id="configurar-pagina" ref="modal" :class="['flex-grow w-full max-w-6xl mx-auto px-3 sm:px-4 pt-4 md:pt-6', { hidden: !abiertaRef }]" aria-label="Configuración">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <button id="cfg-volver" type="button" class="inline-flex items-center gap-2 text-sm font-bold text-marca-700 hover:text-marca-900" @click="volver"><i class="fa-solid fa-arrow-left"></i> Volver a la app</button>
+            <button id="admin-logout-btn" :class="['text-xs sm:text-sm font-bold text-slate-500 hover:text-slate-800 underline', { hidden: !estado.usuario }]" @click="puente.cerrarSesion()"><i class="fa-solid fa-right-from-bracket mr-1"></i>Cerrar sesión</button>
+        </div>
+        <h2 class="titulo-banda"><i class="fa-solid fa-gear"></i> Configuración</h2>
+        <div class="lg:flex lg:items-start lg:gap-6">
+            <nav id="cfg-nav" aria-label="Secciones de configuración" :class="CLASE_MENU">
+                <button v-for="t in TABS" :id="'admin-tab-' + t.n" :key="t.n" type="button" :class="claseMenuBoton(tab === t.n)" :aria-current="tab === t.n ? 'page' : undefined" @click="irA(t.n)"><i :class="`${t.i} text-base lg:w-5 lg:text-center`"></i><span>{{ t.t }}</span></button>
+            </nav>
+            <div class="flex-1 min-w-0">
               <div id="admin-pane-prog" :class="['space-y-6', { hidden: tab !== 'prog' }]">
                 <!-- Título -->
                 <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
@@ -398,38 +433,36 @@ async function guardar() {
                         <button class="text-xs bg-marca-100 text-marca-700 px-3 py-1.5 rounded hover:bg-marca-200 font-bold" @click="addMember"><i class="fa-solid fa-user-plus mr-1"></i> Agregar miembro</button>
                     </div>
                     <p class="text-xs text-slate-500 mb-3">Marca las habilidades de cada persona, los días que puede servir (martes, jueves, domingo) y si está activa. Los miembros inactivos no aparecen en las listas de la programación.</p>
-                    <div id="cfg-equipo-container" class="space-y-3">
-                        <div v-for="(m, idx) in equipo" :key="m.id" :class="`rounded-xl border ${m.activo ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-100 opacity-75'} p-3`" :data-m="idx">
-                            <div class="flex flex-wrap items-center gap-3">
-                                <input v-model="m.nombre" type="text" placeholder="Nombre del miembro" class="m-name flex-1 min-w-[180px] border border-slate-300 p-2 rounded text-sm font-semibold focus:ring-1 focus:ring-marca-500 outline-none">
-                                <label :class="`flex items-center gap-2 text-sm font-bold ${m.activo ? 'text-emerald-700' : 'text-slate-500'} cursor-pointer`">
-                                    <input v-model="m.activo" type="checkbox" class="m-active w-4 h-4 accent-emerald-600"> {{ m.activo ? 'Activo' : 'Inactivo' }}
-                                </label>
-                                <button class="m-del text-red-400 hover:text-red-600 p-2" title="Eliminar miembro" @click="quitarMiembro(idx)"><i class="fa-solid fa-trash"></i></button>
-                            </div>
-                            <div class="flex flex-wrap gap-x-4 gap-y-1 mt-3">
-                                <span class="text-xs font-bold text-slate-500 uppercase self-center">Habilidades:</span>
-                                <label v-for="rn in roleNames()" :key="rn" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-skill w-4 h-4 accent-marca-500" :value="rn" :checked="m.skills.includes(rn)" @change="cambiarSkill(m, rn, ($event.target as HTMLInputElement).checked)"> {{ rn }}</label>
-                            </div>
-                            <div class="flex flex-wrap gap-x-4 gap-y-1 mt-2">
-                                <span class="text-xs font-bold text-slate-500 uppercase self-center">Puede servir:</span>
-                                <label v-for="d in DIAS_SERVICIO" :key="d.k" class="flex items-center gap-1.5 text-sm text-slate-700 cursor-pointer"><input type="checkbox" class="m-dia w-4 h-4 accent-sky-600" :value="d.k" :checked="diasDe(m).includes(d.k)" @change="cambiarDia(m, d.k, ($event.target as HTMLInputElement).checked)"> {{ d.l }}</label>
-                                <span v-if="diasDe(m).length === 0" class="text-xs font-bold text-amber-600 self-center"><i class="fa-solid fa-triangle-exclamation mr-1"></i>No aparecerá en ningún día</span>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-2 mt-2">
-                                <span class="text-xs font-bold text-slate-500 uppercase">🎂 Cumpleaños:</span>
-                                <select v-model="m.uiDia" class="m-cumple-dia border border-slate-300 bg-white p-1.5 rounded text-sm" aria-label="Día de cumpleaños" @change="cambioCumple(m)"><option value="">Día</option><option v-for="d in 31" :key="d" :value="String(d)">{{ d }}</option></select>
-                                <select v-model="m.uiMes" class="m-cumple-mes border border-slate-300 bg-white p-1.5 rounded text-sm" aria-label="Mes de cumpleaños" @change="cambioCumple(m)"><option value="">Mes</option><option v-for="(n, i) in MESES" :key="i" :value="String(i + 1)">{{ n }}</option></select>
-                                <button v-if="m.cumple" type="button" class="m-cumple-quitar text-xs font-bold text-slate-400 hover:text-red-500" title="Quitar cumpleaños" @click="quitarCumple(m)"><i class="fa-solid fa-xmark"></i> Quitar</button>
-                                <template v-if="esHoy(m)">
-                                    <span class="text-[11px] font-extrabold uppercase bg-pink-600 text-white rounded-full px-2 py-0.5">🎉 ¡Hoy!</span>
-                                    <button v-if="estado.pushVapid" type="button" :disabled="enCurso('fel:' + m.id)" class="m-felicitar text-xs font-bold px-2.5 py-1 rounded-lg bg-pink-50 border border-pink-200 text-pink-700 hover:bg-pink-100" @click="felicitarMiembro(m)">
-                                        <template v-if="enCurso('fel:' + m.id)"><i class="fa-solid fa-spinner fa-spin"></i> Enviando…</template>
-                                        <template v-else><i class="fa-solid fa-paper-plane mr-1"></i>Felicitar ahora</template>
-                                    </button>
-                                </template>
-                            </div>
+                    <div v-if="equipo.length" class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <p id="cfg-equipo-conteo" class="text-sm font-bold text-slate-500">{{ equipo.length }} {{ equipo.length === 1 ? 'miembro' : 'miembros' }} · {{ activos }} {{ activos === 1 ? 'activo' : 'activos' }}</p>
+                        <div class="inline-flex bg-white border border-marca-200 rounded-full p-1" role="group" aria-label="Forma de ver el equipo">
+                            <button type="button" data-vista-eq="tarjetas" class="inv-vista-btn" :aria-pressed="vista === 'tarjetas' ? 'true' : 'false'" title="Ver en tarjetas" @click="elegirVista('tarjetas')"><i class="fa-solid fa-grip"></i><span>Tarjetas</span></button>
+                            <button type="button" data-vista-eq="lista" class="inv-vista-btn" :aria-pressed="vista === 'lista' ? 'true' : 'false'" title="Ver en lista" @click="elegirVista('lista')"><i class="fa-solid fa-list"></i><span>Lista</span></button>
                         </div>
+                    </div>
+                    <!-- Vista en lista: una fila por persona; al tocarla se despliega para editar. El interruptor cambia activo/inactivo sin abrirla -->
+                    <div v-if="vista === 'lista'" id="cfg-equipo-container" :class="['border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200', { border: equipo.length }]">
+                        <div v-if="equipo.length" class="eq-fila eq-enc bg-marca-50 text-[11px] font-extrabold uppercase text-marca-800"><span class="eq-datos"><span>Nombre</span><span>Habilidades</span><span>Puede servir</span><span>Cumpleaños</span></span><span>Estado</span><span></span></div>
+                        <div v-for="(m, idx) in equipo" :key="m.id" :data-m="idx" :class="abiertos.has(m.id) ? 'bg-marca-50/60' : m.activo ? 'bg-white' : 'bg-slate-50'">
+                            <div class="eq-fila">
+                                <button type="button" class="eq-abrir eq-datos" :aria-expanded="abiertos.has(m.id) ? 'true' : 'false'" @click="alternarFila(m.id)">
+                                    <span :class="['font-bold truncate', m.activo ? 'text-slate-800' : 'text-slate-500']">{{ m.nombre.trim() || 'Sin nombre' }}</span>
+                                    <span class="text-xs md:text-sm text-slate-600"><template v-if="m.skills.length">{{ m.skills.join(', ') }}</template><span v-else class="text-amber-700 font-bold">Sin habilidades</span></span>
+                                    <span class="text-xs md:text-sm text-slate-600">
+                                        <span v-if="diasDe(m).length">{{ diasCortos(m) }}</span><span v-else class="text-amber-700 font-bold">Ningún día</span>
+                                        <span v-if="cumpleValido(m.cumple)" class="md:hidden"> · 🎂 {{ cumpleCorto(m) }}</span>
+                                    </span>
+                                    <span class="hidden md:block text-sm text-slate-600"><template v-if="cumpleValido(m.cumple)">🎂 {{ cumpleCorto(m) }}</template><span v-else class="text-slate-400">—</span></span>
+                                </button>
+                                <button type="button" role="switch" class="eq-activo" :aria-checked="m.activo ? 'true' : 'false'" :aria-label="`${m.nombre.trim() || 'Miembro'}: activo`" @click="m.activo = !m.activo"><span :class="['inv-switch verde', { on: m.activo }]"></span><span :class="['text-[11px] font-extrabold', m.activo ? 'text-emerald-700' : 'text-slate-500']">{{ m.activo ? 'Activo' : 'Inactivo' }}</span></button>
+                                <button type="button" class="eq-flecha" :aria-label="abiertos.has(m.id) ? 'Cerrar' : 'Editar'" @click="alternarFila(m.id)"><i :class="['fa-solid fa-chevron-down transition-transform', { 'rotate-180': abiertos.has(m.id) }]"></i></button>
+                            </div>
+                            <div v-if="abiertos.has(m.id)" class="px-3 pb-3"><TarjetaMiembro :m="m" :roles="roleNames()" :felicitando="enCurso('fel:' + m.id)" en-lista @eliminar="quitarMiembro(idx)" @felicitar="felicitarMiembro(m)" /></div>
+                        </div>
+                    </div>
+                    <!-- Vista en tarjetas -->
+                    <div v-else id="cfg-equipo-container" class="space-y-3">
+                        <TarjetaMiembro v-for="(m, idx) in equipo" :key="m.id" :data-m="idx" :m="m" :roles="roleNames()" :felicitando="enCurso('fel:' + m.id)" @eliminar="quitarMiembro(idx)" @felicitar="felicitarMiembro(m)" />
                     </div>
                     <p id="cfg-equipo-empty" :class="['text-sm text-slate-500 text-center py-4', { hidden: equipo.length > 0 }]">Aún no hay miembros. Agrega el primero.</p>
                     <!-- Solo móvil: botón al final de la lista para no tener que subir -->
@@ -516,15 +549,18 @@ async function guardar() {
                     <button class="sm:hidden w-full mt-3 py-3 border-2 border-dashed border-marca-300 bg-marca-50 text-marca-700 hover:bg-marca-100 font-bold rounded-xl transition-colors" @click="addProblema"><i class="fa-solid fa-plus mr-2"></i> Agregar problema</button>
                 </div>
               </div>
-            </div>
-
-            <div class="bg-white border-t border-slate-200 px-6 py-4 rounded-b-2xl flex flex-wrap items-center justify-end gap-3">
-                <label id="cfg-notificar-wrap" class="mr-auto items-center gap-2 text-sm font-bold text-slate-600 cursor-pointer" :style="{ display: estado.pushVapid ? 'flex' : 'none' }">
+              <!-- Guardar: siempre a la vista, aunque la lista sea larga -->
+              <div id="cfg-guardar" class="cfg-guardar">
+                <p v-if="hayCambios" id="cfg-sin-guardar" class="w-full text-xs font-bold text-amber-700"><i class="fa-solid fa-circle-exclamation mr-1"></i>Tienes cambios sin guardar</p>
+                <label id="cfg-notificar-wrap" class="mr-auto items-center gap-2 text-xs sm:text-sm font-bold text-slate-600 cursor-pointer" :style="{ display: estado.pushVapid ? 'flex' : 'none' }">
                     <input id="cfg-notificar" v-model="notificar" type="checkbox" class="w-4 h-4 accent-marca-600"> <i class="fa-regular fa-bell text-marca-500"></i> Avisar al equipo si cambia la programación
                 </label>
-                <button class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors" @click="cerrar">Cancelar</button>
-                <button class="px-5 py-2.5 bg-marca-600 hover:bg-marca-700 text-white font-bold rounded-xl transition-colors" @click="guardar"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar Cambios</button>
+                <div class="flex gap-2 w-full sm:w-auto">
+                    <button class="flex-1 sm:flex-none px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors" @click="volver">Cancelar</button>
+                    <button class="flex-1 sm:flex-none px-5 py-2.5 bg-marca-600 hover:bg-marca-700 text-white font-bold rounded-xl transition-colors whitespace-nowrap" @click="guardar"><i class="fa-solid fa-floppy-disk mr-2"></i>Guardar Cambios</button>
+                </div>
+              </div>
             </div>
         </div>
-    </div>
+    </section>
 </template>

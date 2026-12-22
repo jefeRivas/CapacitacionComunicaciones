@@ -1,9 +1,10 @@
-// Guardado de Configurar. La ventana (Configurar.vue) valida y arma los datos; aquí se guardan en la nube
-// (o en el dispositivo si no hay base de datos). Devuelve true si se debe cerrar la ventana.
+// Guardado de Configurar. La página (Configurar.vue) valida y arma los datos; aquí se guardan en la nube
+// (o en el dispositivo si no hay base de datos). Devuelve true si se debe cerrar la página.
 import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { db, auth } from '../firebase.ts';
 import { appId } from '../config.ts';
 import { estado } from '../estado.ts';
+import { panelConfig } from './panel.ts';
 import { showAlert } from '../ui/alerta.ts';
 import { stable, normProblemas } from '../util/estable.ts';
 import { hayVersionNueva } from '../util/version.ts';
@@ -42,8 +43,8 @@ export async function guardarConfig({ nuevaSemana, miembros, problemas, notifica
     if (usaDb) {
         if (!estado.usuario || !adminBaseline) { showAlert('Sesión requerida', 'Inicia sesión como administrador y abre Configurar de nuevo para guardar.', true); return false; }
         if (await hayVersionNueva()) {
-            showAlert('Hay una versión nueva de la app', 'Para no borrar datos con una copia desactualizada, la app se va a recargar ahora. Tus cambios de esta ventana NO se guardaron: vuelve a abrir Configurar y haz los cambios de nuevo.', true);
-            setTimeout(() => location.reload(), 4000);
+            showAlert('Hay una versión nueva de la app', 'Para no borrar datos con una copia desactualizada, la app se va a recargar ahora. Tus cambios de Configurar NO se guardaron: vuelve a abrir Configurar y haz los cambios de nuevo.', true);
+            setTimeout(() => { panelConfig.recargando = true; location.reload(); }, 4000);
             return false;
         }
         try {
@@ -53,7 +54,7 @@ export async function guardarConfig({ nuevaSemana, miembros, problemas, notifica
             await runTransaction(db!, async (tx) => {
                 const sS = await tx.get(refS), sE = await tx.get(refE);
                 const curS = sS.exists() ? sS.data() : null, curE = sE.exists() ? sE.data() as Equipo : null;
-                // Si lo guardado en la nube ya no coincide con lo que se cargó al abrir esta ventana, no se escribe nada
+                // Si lo guardado en la nube ya no coincide con lo que se cargó al abrir Configurar, no se escribe nada
                 if (stable(curS) !== base.semana || stable(curE) !== base.equipo) { const err: Error & { conflicto?: boolean } = new Error('conflicto'); err.conflicto = true; throw err; }
                 // Se conservan los datos de cada miembro que esta versión de la app no maneje (por ejemplo, campos nuevos)
                 const actuales = new Map(((curE && curE.miembros) || []).map(x => [x.id, x]));
@@ -68,7 +69,7 @@ export async function guardarConfig({ nuevaSemana, miembros, problemas, notifica
             console.error(err);
             const e = err as { conflicto?: boolean; code?: string } | null;
             if (e && e.conflicto)
- { showAlert('Los datos cambiaron', 'Alguien modificó la programación o el equipo mientras tenías esta ventana abierta. No se guardó nada para no pisar sus cambios. Cierra, vuelve a abrir Configurar y repite tus cambios.', true); return false; }
+ { showAlert('Los datos cambiaron', 'Alguien modificó la programación o el equipo mientras tenías Configurar abierto. No se guardó nada para no pisar sus cambios. Cierra, vuelve a abrir Configurar y repite tus cambios.', true); return false; }
             if (e && e.code === 'permission-denied') { showAlert('Sin permiso para guardar', 'Tu sesión no tiene permiso de escritura. Verifica que iniciaste sesión con la cuenta de administrador y que las reglas de Firestore incluyan tu correo.', true); return false; }
             showAlert('No se pudo guardar', 'No hay conexión con la base de datos. No se guardó nada. Revisa tu internet e inténtalo de nuevo.', true);
             return false;

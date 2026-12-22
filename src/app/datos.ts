@@ -26,7 +26,7 @@ function dbMostrarEstado(msg: string): void {
 }
 
 function aperturaInicial() {
-    if (new URLSearchParams(location.search).has('inventario')) window.openTab('inventario'); else window.openWeekly();
+    if (new URLSearchParams(location.search).has('inventario')) window.openTab('inventario'); else if (location.hash !== '#configurar') window.openWeekly();   // al recargar en Configurar no se tapa con la programación
 }
 export async function iniciarDatos() {
     let initialRenderDone = false;

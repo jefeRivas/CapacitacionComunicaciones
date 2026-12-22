@@ -82,7 +82,7 @@ const EQ = 'artifacts/comunicaciones-app/public/data/config/equipo';
   const c2 = page.cargas;
   await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
   await page.waitForTimeout(1500);
-  pass('si estás editando (Configurar abierto), no se recarga a la mitad', page.cargas === c2 && await page.isVisible('#admin-modal'));
+  pass('si estás editando (Configurar abierto), no se recarga a la mitad', page.cargas === c2 && await page.isVisible('#configurar-pagina'));
   estado.version = 'v2b';
   await ctx.close();
   ({ ctx, page, estado } = await abrir('v1'));

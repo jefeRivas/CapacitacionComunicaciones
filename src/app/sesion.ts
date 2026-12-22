@@ -61,9 +61,11 @@ export function registrarSesion() {
             errBox.classList.remove('hidden');
         } finally { btn.disabled = false; btn.innerText = 'Ingresar'; }
     };
-    window.logoutAdmin = async () => { try { await signOut(auth!); } catch (e) { /* ya no había sesión */ } window.closeAdminModal(); window.closeAportes(); panelAportes.detener(); };
+    window.logoutAdmin = async () => { if (!panelConfig.salir()) return; try { await signOut(auth!); } catch (e) { /* ya no había sesión */ } window.closeAportes(); panelAportes.detener(); };
     window.openAdminModal = () => {
+        if (panelConfig.abierta()) { window.scrollTo(0, 0); return; }   // ya está abierta: no se recarga, para no perder lo que se está editando
         if (auth && db && !dbListo()) { showAlert('Aún no llegan los datos guardados', 'Configurar no se abre hasta que lleguen los datos reales de la base de datos; así se evita sobrescribir lo que ya tienes guardado. ' + dbDiagnostico(estado.dbError), true); return; }
+        if (document.body.classList.contains('en-aportes')) window.closeAportes();
         tomarBase();
         panelConfig.abrir();
     };
@@ -73,6 +75,7 @@ export function registrarSesion() {
     window.openAportes = () => {
         if (!auth || !db) { showAlert('Módulo no disponible', 'El módulo de aportes necesita la conexión con Firebase y el inicio de sesión de administrador.', true); return; }
         if (!(estado.usuario || auth.currentUser)) { pendingAfterLogin = 'aportes'; showLoginModal(); return; }
+        if (!panelConfig.salir()) return;   // desde Configurar: si hay cambios sin guardar, pregunta antes
         panelAportes.abrir();
     };
     window.closeAportes = () => panelAportes.cerrar();

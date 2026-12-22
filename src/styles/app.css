@@ -203,8 +203,25 @@ th { background: #e6f3f9; font-size: .8rem; text-transform: uppercase; letter-sp
     .tab-content { display: block !important; }
 }
 
-/* Página de Aportes: ocupa el lugar de las secciones (el encabezado se queda) */
+/* Páginas de Aportes y Configurar: ocupan el lugar de las secciones (el encabezado se queda) */
+body.en-configurar #swipe-area, body.en-configurar .nav-strip, body.en-configurar #bottom-nav, body.en-configurar #more-sheet { display: none !important; }
 body.en-aportes #swipe-area, body.en-aportes .nav-strip, body.en-aportes #bottom-nav, body.en-aportes #more-sheet { display: none !important; }
+/* Configurar: barra de guardar siempre visible y lista del equipo */
+.cfg-guardar { position: sticky; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .6rem .75rem; margin-top: 1rem; padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom, 0px)); background: #fff; border: 1px solid #d9eef6; border-radius: 1rem 1rem 0 0; box-shadow: 0 -10px 30px -14px rgba(3, 24, 49, .35); }
+.eq-fila { display: grid; grid-template-columns: minmax(0, 1fr) 3.6rem 2.75rem; align-items: center; }
+.eq-datos { display: grid; gap: .1rem; padding: .7rem .5rem .7rem .9rem; text-align: left; min-width: 0; }
+.eq-abrir:hover { background: #eef7fb; }
+.eq-activo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-height: 2.75rem; }
+.eq-flecha { height: 2.75rem; color: #64748b; }
+.eq-enc { display: none; }
+.inv-switch.verde.on { background: #059669; }
+@media (min-width: 768px) {
+    .eq-fila { grid-template-columns: minmax(0, 1fr) 7.5rem 2.75rem; }
+    .eq-datos { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) 8rem 6rem; align-items: center; gap: .75rem; }
+    .eq-enc { display: grid; }
+    .eq-enc .eq-datos { padding-top: .5rem; padding-bottom: .5rem; }
+    .eq-activo { flex-direction: row; justify-content: flex-start; gap: .5rem; }
+}
 /* Tablero de meses de Aportes (Hermanos): celdas compactas para que quepan los 12 meses */
 .tablero-meses th, .tablero-meses td { padding: .45rem .2rem; }
 .tablero-meses th:first-child, .tablero-meses td:first-child { padding-left: .75rem; padding-right: .75rem; }

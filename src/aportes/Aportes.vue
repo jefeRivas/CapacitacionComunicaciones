@@ -5,6 +5,7 @@ import { ref, reactive, computed, watch, nextTick, onMounted } from 'vue';
 import { estado, puente } from '../estado.ts';
 import { auth } from '../firebase.ts';
 import { showAlert } from '../ui/alerta.ts';
+import { CLASE_MENU, claseMenuBoton } from '../ui/pagina.ts';
 import { joinEs } from '../util/texto.ts';
 import { MESES } from '../util/fechas.ts';
 import { triggerDownload } from '../util/lienzo.ts';
@@ -20,17 +21,14 @@ import type { DatosCert, DatosRecaudo, DatosReporte, DatosGastos } from './image
 
 const modal = ref<HTMLElement | null>(null), herModal = ref<HTMLElement | null>(null), certModal = ref<HTMLElement | null>(null);
 const tab = ref('res');
-type Tab = { n: string; i: string; t: string; base: string };
-const TABS: Tab[] = [
-    { n: 'res', i: 'fa-gauge', t: 'Resumen', base: '' },
-    { n: 'reg', i: 'fa-hand-holding-dollar', t: 'Registrar', base: '' },
-    { n: 'her', i: 'fa-users', t: 'Hermanos', base: ' hover:text-marca-600' },
-    { n: 'gas', i: 'fa-receipt', t: 'Gastos', base: ' hover:text-marca-600' },
-    { n: 'rep', i: 'fa-chart-column', t: 'Reporte', base: ' hover:text-marca-600' },
-    { n: 'set', i: 'fa-sliders', t: 'Ajustes', base: ' hover:text-marca-600' }
+const TABS = [
+    { n: 'res', i: 'fa-gauge', t: 'Resumen' },
+    { n: 'reg', i: 'fa-hand-holding-dollar', t: 'Registrar' },
+    { n: 'her', i: 'fa-users', t: 'Hermanos' },
+    { n: 'gas', i: 'fa-receipt', t: 'Gastos' },
+    { n: 'rep', i: 'fa-chart-column', t: 'Reporte' },
+    { n: 'set', i: 'fa-sliders', t: 'Ajustes' }
 ];
-// Menú de secciones: barra arriba en el celular, columna a la izquierda en el computador
-const claseTab = (t: Tab) => `flex-1 lg:flex-none min-w-[3.4rem] flex flex-col lg:flex-row items-center lg:justify-start gap-0.5 lg:gap-2.5 px-0.5 lg:px-4 py-2 lg:py-3 rounded-lg text-[11px] sm:text-xs lg:text-sm font-bold transition-colors ${tab.value === t.n ? 'bg-marca-600 text-white shadow-sm' : 'text-slate-600 hover:bg-marca-50 hover:text-marca-700'}`;
 const ocupado = reactive<Record<string, boolean>>({});
 async function conBoton(clave: string, fn: () => Promise<void>) { ocupado[clave] = true; try { await fn(); } finally { delete ocupado[clave]; } }
 
@@ -468,8 +466,8 @@ try { const probe = new File([new Blob(['x'])], 'p.png', { type: 'image/png' });
         </div>
         <h2 class="titulo-banda"><i class="fa-solid fa-coins"></i> Aportes mensuales</h2>
         <div class="lg:flex lg:items-start lg:gap-6">
-            <nav id="ap-nav" aria-label="Secciones de aportes" class="flex lg:flex-col gap-1 overflow-x-auto hide-scrollbar bg-white border border-marca-100 rounded-2xl shadow-sm p-1.5 mb-4 lg:mb-0 lg:w-56 lg:shrink-0 lg:sticky lg:top-28">
-                <button v-for="t in TABS" :id="'ap-tab-' + t.n" :key="t.n" type="button" :class="claseTab(t)" :aria-current="tab === t.n ? 'page' : undefined" @click="cambiarTab(t.n)"><i :class="`fa-solid ${t.i} text-base lg:w-5 lg:text-center`"></i><span>{{ t.t }}</span></button>
+            <nav id="ap-nav" aria-label="Secciones de aportes" :class="CLASE_MENU">
+                <button v-for="t in TABS" :id="'ap-tab-' + t.n" :key="t.n" type="button" :class="claseMenuBoton(tab === t.n)" :aria-current="tab === t.n ? 'page' : undefined" @click="cambiarTab(t.n)"><i :class="`fa-solid ${t.i} text-base lg:w-5 lg:text-center`"></i><span>{{ t.t }}</span></button>
             </nav>
             <div class="flex-1 min-w-0 space-y-4">
                 <div id="ap-banner">

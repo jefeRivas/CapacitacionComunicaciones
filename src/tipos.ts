@@ -34,6 +34,8 @@ export interface Miembro {
     dias?: string[];             // días de servicio que puede ('martes' | 'jueves' | 'domingo'); sin dato = todos
     cumple?: string;             // 'MM-DD'
 }
+// Miembro en edición (Configurar): con el día y el mes del cumpleaños tal como están en las listas (pueden estar a medio elegir)
+export type MiembroUI = Miembro & { uiDia: string; uiMes: string };
 export interface Equipo { miembros: Miembro[]; problemas?: Problema[] }
 export interface Problema { id?: string; problema: string; causas: string; revisar: string }
 

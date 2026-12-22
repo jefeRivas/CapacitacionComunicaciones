@@ -1,6 +1,9 @@
-// Controles de la ventana de Configuración (el componente los registra al montarse).
+// Controles de la página Configurar (el componente los registra al montarse).
 export const panelConfig = {
-    abrir: () => {},        // carga los datos actuales en el borrador y muestra la ventana
-    cerrar: () => {},       // cierra sin guardar
-    pestana: (_t: string) => {}      // 'prog' | 'equipo' | 'problemas' | 'eventos'
+    abrir: () => {},                    // carga los datos actuales en el borrador y muestra la página
+    cerrar: () => {},                   // cierra sin preguntar
+    abierta: () => false,
+    salir: (): boolean => true,         // cierra; si hay cambios sin guardar pregunta antes. false = la persona decidió quedarse
+    pestana: (_t: string) => {},
+    recargando: false                   // la app se va a recargar sola (versión nueva): no se pregunta al salir
 };
